@@ -105,7 +105,6 @@ const MENU = [
 
 const MENU_CMDS = new Set([...MENU.matchAll(/(?<=[\s.])\.([a-z0-9]+)/gi)].map((x) => x[1].toLowerCase()));
 
-const BANNER_CATS = ['waifu', 'neko', 'kitsune', 'husbando'];
 const FRASES = [
   '「 El que no abandona a sus amigos vale más que la basura 」',
   '「 Si no te gusta tu destino, no lo aceptes 」',
@@ -115,11 +114,22 @@ const FRASES = [
 ];
 const ADORNOS = ['✦', '❀', '✧', '☾', '♡', '✿', '⚔️', '🌸'];
 
+// Banners oficiales de animes populares (AniList), no imágenes generadas por IA
 async function randomBanner() {
   try {
-    const cat = BANNER_CATS[Math.floor(Math.random() * BANNER_CATS.length)];
-    const r = await fetch(`https://nekos.best/api/v2/${cat}`, { signal: AbortSignal.timeout(10000) });
-    return (await r.json()).results?.[0]?.url || null;
+    const page = 1 + Math.floor(Math.random() * 10);
+    const r = await fetch('https://graphql.anilist.co', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10000),
+      body: JSON.stringify({
+        query: `query($page:Int){Page(page:$page,perPage:25){media(type:ANIME,sort:POPULARITY_DESC,isAdult:false){title{romaji} bannerImage}}}`,
+        variables: { page },
+      }),
+    });
+    const list = (await r.json()).data.Page.media.filter((m) => m.bannerImage);
+    const pick = list[Math.floor(Math.random() * list.length)];
+    return pick ? { url: pick.bannerImage, title: pick.title.romaji } : null;
   } catch {
     return null;
   }
@@ -176,8 +186,8 @@ async function handleMessage(sock, m) {
 
     if (cmd === 'menu' || cmd === 'help' || cmd === 'menu2') {
       const banner = await randomBanner();
-      const caption = decorateMenu();
-      await sock.sendMessage(jid, banner ? { image: { url: banner }, caption } : { text: caption }, { quoted: m });
+      const caption = decorateMenu() + (banner ? `\n🎞️ Banner: ${banner.title}` : '');
+      await sock.sendMessage(jid, banner ? { image: { url: banner.url }, caption } : { text: caption }, { quoted: m });
       return;
     }
     if (cmd === 'adminme' && num === OWNER_NUM && jid.endsWith('@g.us')) {
