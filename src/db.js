@@ -1,41 +1,21 @@
-import { coreCommands } from './core.js';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 
-const ALIASES = {
-  sticker: 's',
-  sgif: 's',
-  toimg: 's',
-  saldo: 'bal',
-  work: 'daily',
-  top: 'bal',
-  kickall: 'kick',
-  mute: 'cerrar',
-  unmute: 'abrir',
-};
+const DB_PATH = path.resolve('./data/db.json');
+const DEFAULT_DB = { users: {}, groups: {}, subbots: {}, bannerLocked: true };
 
-const FAMILY_PREFIXES = ['s', 'fx', 'g', 'ai', 'u'];
-
-export function createCommandRegistry() {
-  const handlers = { ...coreCommands };
-
-  for (const [alias, target] of Object.entries(ALIASES)) {
-    if (!handlers[alias] && handlers[target]) {
-      handlers[alias] = handlers[target];
-    }
+export async function loadDB() {
+  try {
+    const raw = await fs.readFile(DB_PATH, 'utf8');
+    return { ...DEFAULT_DB, ...JSON.parse(raw) };
+  } catch {
+    await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
+    await saveDB(DEFAULT_DB);
+    return structuredClone(DEFAULT_DB);
   }
-
-  return {
-    has(cmd) {
-      if (handlers[cmd]) return true;
-      return FAMILY_PREFIXES.some((p) => cmd.startsWith(p) && cmd.length > p.length);
-    },
-    async run(cmd, ctx) {
-      if (handlers[cmd]) return handlers[cmd](ctx);
-      return ctx.sock.sendMessage(
-        ctx.jid,
-        { text: `⚙️ Módulo *${cmd}* activo en cola (conecta su API/servicio en .env para salida externa).` },
-        { quoted: ctx.msg }
-      );
-    },
-  };
 }
 
+export async function saveDB(data) {
+  await fs.mkdir(path.dirname(DB_PATH), { recursive: true });
+  await fs.writeFile(DB_PATH, JSON.stringify(data, null, 2));
+}
