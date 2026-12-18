@@ -181,15 +181,20 @@ async function startBot(dir, opts = {}) {
   const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome') });
   sock.ev.on('creds.update', saveCreds);
 
-  let codeRequested = false;
+  let lastCodeAt = 0;
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr && opts.phone && !state.creds.registered && !codeRequested) {
-      codeRequested = true;
+    // Mientras no esté vinculado, se renueva el código cada ~45s para que siempre haya uno vigente
+    if (qr && opts.phone && !state.creds.registered && Date.now() - lastCodeAt > 45000) {
+      lastCodeAt = Date.now();
       try { console.log('🔑 CÓDIGO:', await sock.requestPairingCode(opts.phone)); }
-      catch (e) { console.error('Error pidiendo código:', e.message); codeRequested = false; }
+      catch (e) { console.error('Error pidiendo código:', e.message); lastCodeAt = 0; }
     } else if (qr && !opts.phone) qrcode.generate(qr, { small: true });
     if (connection === 'open') console.log('✅ ONLINE:', isSub ? 'SUBBOT' : 'MAIN_OWNER');
-    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
+    if (connection === 'close') {
+      const status = lastDisconnect?.error?.output?.statusCode;
+      console.log('⚠️ Conexión cerrada, código:', status, lastDisconnect?.error?.message || '');
+      if (status !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
+    }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
