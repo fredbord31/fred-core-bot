@@ -1,4 +1,4 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion } from '@whiskeysockets/baileys';
+import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import fs from 'node:fs/promises';
 import pino from 'pino';
@@ -111,7 +111,7 @@ async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
   const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
   const { version } = await fetchLatestBaileysVersion();
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['FredCore', 'Chrome', '2.0.0'] });
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome') });
   sock.ev.on('creds.update', saveCreds);
 
   let codeRequested = false;
