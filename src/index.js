@@ -7,7 +7,7 @@ import { createCommandRegistry } from './commands/index.js';
 
 const OWNER_NUM = (process.env.OWNER_JID_NUMBER || '393927483420').replace(/\D/g, '');
 const OWNER_EMAIL = process.env.OWNER_EMAIL || 'fredbord31@gmail.com';
-const PREFIX = process.env.BOT_PREFIX || '.';
+const PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || '').replace(/\D/g, '');
 const normNum = (j = '') => j.replace(/@.+$/, '').replace(/:\d+$/, '').replace(/\D/g, '');
 
@@ -130,9 +130,10 @@ async function startBot(dir, opts = {}) {
     const jid = m.key.remoteJid;
     const num = normNum(m.key.participant || jid);
     const body = m.message.conversation || m.message.extendedTextMessage?.text || '';
-    if (!body.startsWith(PREFIX)) return;
-    const [raw, ...args] = body.slice(PREFIX.length).trim().split(/\s+/);
-    const cmd = (raw || '').toLowerCase();
+    const usedPrefix = PREFIXES.find(p => body.startsWith(p));
+    if (!usedPrefix) return;
+    const [raw, ...args] = body.slice(usedPrefix.length).trim().split(/\s+/);
+    const cmd = (raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
     if (cmd === 'menu') {
       const img = await fs.readFile('./media/banner.jpg').catch(() => null);
