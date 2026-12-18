@@ -30,37 +30,46 @@ const FRASES = [
 const ADORNOS = ['✦', '❀', '✧', '☾', '♡', '✿', '⚔️', '🌸'];
 const CLIPS = ['dance', 'happy', 'wave', 'smile', 'smug', 'nod', 'highfive', 'blush', 'laugh', 'wink'];
 
-// Menú: un mensaje por bloque de categorías, generado a partir de lo que de verdad existe
-function menuMessages(p) {
+// Menú: UN solo mensaje (video animado con el menú completo como pie)
+const isListed = (c) => registry.has(c) || ['subbot', 'code', 'adminme'].includes(c);
+
+function menuCaption(p) {
   const a = pickOne(ADORNOS);
-  const line = `${a} ━━━━━━━━━━━━━━━━━━━━ ${a}`;
-  const msgs = [];
-  let cur = `${line}\n⚡ *FRED CORE BOT* ⚡\n${pickOne(FRASES)}\n${line}\n📖 Usa *${p}help comando* para ver cómo se usa.\n💡 Atajos: *${p}c* = claim, *${p}r* = rw, *${p}p* = play, *${p}m* = menu. También puedes escribir *claim* o *rw* sin prefijo.\n`;
-  for (const [name, emoji, cmds] of CATALOG) {
-    const ok = cmds.filter(([c]) => registry.has(c) || ['subbot', 'code', 'adminme'].includes(c));
-    if (!ok.length) continue;
-    const block = `\n${emoji} ━━ *${name}* ━━\n${ok.map(([c, d]) => `▸ *${p}${c}* — ${d}`).join('\n')}\n`;
-    if ((cur + block).length > 3800) { msgs.push(cur); cur = ''; }
-    cur += block;
-  }
-  msgs.push(cur + `\n${line}\n🌸 Prueba: *${p}play yellow coldplay*  •  *${p}rw*  •  *${p}c*`);
-  return msgs;
+  const head = `${a} *FRED CORE BOT* ${a}\n${pickOne(FRASES)}\n`;
+  const body = CATALOG.map(([name, emoji, cmds]) => {
+    const ok = cmds.filter(([c]) => isListed(c)).map(([c]) => c);
+    return ok.length ? `\n${emoji} *${name}*\n${ok.map((c) => p + c).join(' ')}` : '';
+  }).join('\n');
+  const foot = `\n\n💡 *${p}help comando* explica uno • *${p}menu economia* explica toda una categoría\n⚡ Atajos: ${p}c claim • ${p}r rw • ${p}p play • ${p}m menu (claim y rw también sin prefijo)`;
+  return head + body + foot;
 }
 
-async function sendMenu(sock, jid, m, p) {
-  const msgs = menuMessages(p);
-  let sent = false;
+function categoryText(q, p) {
+  const cat = CATALOG.find(([n]) => strip(n).startsWith(q) || strip(n).split(/\W+/).some((w) => w && w === q));
+  if (!cat) return null;
+  const [name, emoji, cmds] = cat;
+  return `${emoji} *${name}*\n\n${cmds.filter(([c]) => isListed(c)).map(([c, d]) => `▸ *${p}${c}* — ${d}`).join('\n')}`;
+}
+
+async function sendMenu(sock, jid, m, p, args = []) {
+  const q = strip(args[0] || '');
+  if (q) {
+    const t = categoryText(q, p);
+    await sock.sendMessage(jid, { text: t || `❌ No hay categoría *${q}*. Usa *${p}menu*.` }, { quoted: m });
+    return;
+  }
+  const caption = menuCaption(p);
   try {
     if (db.customBanner) {
       const isVid = /\.(mp4|gif)$/i.test(db.customBanner);
-      await sock.sendMessage(jid, isVid ? { video: { url: db.customBanner }, gifPlayback: true, caption: '⚡ FRED CORE BOT' } : { image: { url: db.customBanner }, caption: '⚡ FRED CORE BOT' }, { quoted: m });
-      sent = true;
+      await sock.sendMessage(jid, isVid ? { video: { url: db.customBanner }, gifPlayback: true, caption } : { image: { url: db.customBanner }, caption }, { quoted: m });
     } else {
-      await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), '⚡ *FRED CORE BOT* ⚡\nMenú de comandos', undefined, 1280);
-      sent = true;
+      await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), caption, undefined, 1280);
     }
-  } catch (e) { console.error('Banner falló:', e.message); }
-  for (const t of msgs) await sock.sendMessage(jid, { text: t }, sent ? {} : { quoted: m });
+  } catch (e) {
+    console.error('Banner falló:', e.message);
+    await sock.sendMessage(jid, { text: caption }, { quoted: m });
+  }
 }
 
 function helpFor(cmd, p) {
@@ -147,7 +156,7 @@ async function handleMessage(sock, m) {
     if ((g.modoadmin || g.lockcmds) && !(await isAdminFn())) return;
   }
 
-  if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p); return; }
+  if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p, args); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
     if (!q) { await sendMenu(sock, jid, m, p); return; }
