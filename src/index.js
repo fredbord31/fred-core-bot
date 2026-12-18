@@ -56,7 +56,7 @@ async function sendMenu(sock, jid, m, p) {
       await sock.sendMessage(jid, isVid ? { video: { url: db.customBanner }, gifPlayback: true, caption: '⚡ FRED CORE BOT' } : { image: { url: db.customBanner }, caption: '⚡ FRED CORE BOT' }, { quoted: m });
       sent = true;
     } else {
-      await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), '⚡ *FRED CORE BOT* ⚡\nMenú de comandos');
+      await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), '⚡ *FRED CORE BOT* ⚡\nMenú de comandos', undefined, 1280);
       sent = true;
     }
   } catch (e) { console.error('Banner falló:', e.message); }

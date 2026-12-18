@@ -87,16 +87,16 @@ export async function withTmp(buffer, ext, fn) {
   await fs.writeFile(f, buffer);
   try { return await fn(f); } finally { fs.unlink(f).catch(() => {}); }
 }
-export const gifToMp4 = (gif) => withTmp(gif, 'gif', async (f) => {
+export const gifToMp4 = (gif, width) => withTmp(gif, 'gif', async (f) => {
   const o = f + '.mp4';
-  await ffmpeg(['-i', f, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', o]);
+  await ffmpeg(['-i', f, '-movflags', 'faststart', '-pix_fmt', 'yuv420p', '-vf', width ? `scale=${width}:-2:flags=lanczos` : 'scale=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', o]);
   try { return await fs.readFile(o); } finally { fs.unlink(o).catch(() => {}); }
 });
 
-export async function sendAnimeClip(ctx, category, caption, mentions) {
+export async function sendAnimeClip(ctx, category, caption, mentions, width) {
   const d = await getJSON(`https://nekos.best/api/v2/${category}`);
   const r = d.results[0];
-  const mp4 = await gifToMp4(await getBuffer(r.url));
+  const mp4 = await gifToMp4(await getBuffer(r.url), width);
   return ctx.sock.sendMessage(ctx.jid, { video: mp4, gifPlayback: true, caption: `${caption}${r.anime_name ? `\n🎞️ ${r.anime_name}` : ''}`, mentions }, { quoted: ctx.msg });
 }
 
