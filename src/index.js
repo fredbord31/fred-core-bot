@@ -178,7 +178,7 @@ async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
   const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
   const { version } = await fetchLatestBaileysVersion();
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome') });
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: state.creds.registered ? 'silent' : 'debug' }), browser: Browsers.ubuntu('Chrome') });
   sock.ev.on('creds.update', saveCreds);
 
   let lastCodeAt = 0;
