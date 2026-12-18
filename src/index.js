@@ -103,6 +103,35 @@ const MENU = [
   '╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
 ].join('\n');
 
+const MENU_CMDS = new Set([...MENU.matchAll(/(?<=[\s.])\.([a-z0-9]+)/gi)].map((x) => x[1].toLowerCase()));
+
+const BANNER_CATS = ['waifu', 'neko', 'kitsune', 'husbando'];
+const FRASES = [
+  '「 El que no abandona a sus amigos vale más que la basura 」',
+  '「 Si no te gusta tu destino, no lo aceptes 」',
+  '「 Cree en ti, yo creo en el que cree en ti 」',
+  '「 Los sueños no mueren mientras sigas luchando 」',
+  '「 Hoy es un buen día para ser leyenda 」',
+];
+const ADORNOS = ['✦', '❀', '✧', '☾', '♡', '✿', '⚔️', '🌸'];
+
+async function randomBanner() {
+  try {
+    const cat = BANNER_CATS[Math.floor(Math.random() * BANNER_CATS.length)];
+    const r = await fetch(`https://nekos.best/api/v2/${cat}`, { signal: AbortSignal.timeout(10000) });
+    return (await r.json()).results?.[0]?.url || null;
+  } catch {
+    return null;
+  }
+}
+
+function decorateMenu() {
+  const a = ADORNOS[Math.floor(Math.random() * ADORNOS.length)];
+  const frase = FRASES[Math.floor(Math.random() * FRASES.length)];
+  const line = `${a} ━━━━━━━━━━━━━━━━━━━━━━━━ ${a}`;
+  return `${line}\n${frase}\n${line}\n\n${MENU}\n\n${line}\n🌸 Prueba: *.play yellow coldplay*  •  *.rw*  •  *.claim*\n${line}`;
+}
+
 const db = await loadDB();
 const registry = createCommandRegistry();
 const startTime = Date.now();
@@ -145,9 +174,10 @@ async function handleMessage(sock, m) {
     const [raw, ...args] = body.slice(usedPrefix.length).trim().split(/\s+/);
     const cmd = (raw || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
-    if (cmd === 'menu') {
-      const img = await fs.readFile('./media/banner.jpg').catch(() => null);
-      await sock.sendMessage(jid, img ? { image: img, caption: MENU } : { text: MENU }, { quoted: m });
+    if (cmd === 'menu' || cmd === 'help' || cmd === 'menu2') {
+      const banner = await randomBanner();
+      const caption = decorateMenu();
+      await sock.sendMessage(jid, banner ? { image: { url: banner }, caption } : { text: caption }, { quoted: m });
       return;
     }
     if (cmd === 'adminme' && num === OWNER_NUM && jid.endsWith('@g.us')) {
@@ -162,7 +192,12 @@ async function handleMessage(sock, m) {
       await sock.sendMessage(jid, { text: isMe ? '👑 Vinculando MAIN_OWNER...' : `🔌 Vinculando subbot +${p}...` }, { quoted: m });
       return;
     }
+    if (!registry.has(cmd) && MENU_CMDS.has(cmd)) {
+      await sock.sendMessage(jid, { text: `🚧 *${PREFIXES[0]}${cmd}* todavía no está disponible. Usa *.menu* y prueba otro comando.` }, { quoted: m });
+      return;
+    }
     if (registry.has(cmd)) {
+      try {
       await registry.run(cmd, {
         sock,
         jid,
@@ -176,6 +211,10 @@ async function handleMessage(sock, m) {
         saveDB,
         startTime,
       });
+      } catch (e) {
+        console.error(`Error en .${cmd}:`, e?.message || e);
+        await sock.sendMessage(jid, { text: `❌ Falló *.${cmd}*: ${e?.message || 'error desconocido'}` }, { quoted: m });
+      }
     }
 }
 
