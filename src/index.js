@@ -3,7 +3,7 @@ import qrcode from 'qrcode-terminal';
 import fs from 'node:fs/promises';
 import pino from 'pino';
 import { loadDB, saveDB } from './db.js';
-import { createCommandRegistry } from './comandos/index.js';
+import { createCommandRegistry } from './commands/index.js';
 
 const OWNER_NUM = (process.env.OWNER_JID_NUMBER || '393927483420').replace(/\D/g, '');
 const OWNER_EMAIL = process.env.OWNER_EMAIL || 'fredbord31@gmail.com';
@@ -168,4 +168,3 @@ async function startBot(dir, opts = {}) {
 }
 
 startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE });
-
