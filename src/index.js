@@ -124,12 +124,22 @@ async function startBot(dir, opts = {}) {
     if (connection === 'open') console.log('✅ ONLINE:', isSub ? 'SUBBOT' : 'MAIN_OWNER');
     if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
   });
-  sock.ev.on('messages.upsert', async ({ messages }) => {
-    const m = messages[0];
-    if (!m?.message || m.key.fromMe) return;
+  sock.ev.on('messages.upsert', async ({ messages, type }) => {
+    if (type !== 'notify') return;
+    for (const m of messages) {
+      try { await handleMessage(sock, m); }
+      catch (e) { console.error('Error en comando:', e?.message || e); }
+    }
+  });
+}
+
+async function handleMessage(sock, m) {
+    if (!m?.message) return;
     const jid = m.key.remoteJid;
-    const num = normNum(m.key.participant || jid);
-    const body = m.message.conversation || m.message.extendedTextMessage?.text || '';
+    if (jid === 'status@broadcast') return;
+    // Mensajes enviados desde el propio número del bot (el dueño) también cuentan como comandos
+    const num = m.key.fromMe ? OWNER_NUM : normNum(m.key.participant || jid);
+    const body = m.message.conversation || m.message.extendedTextMessage?.text || m.message.imageMessage?.caption || m.message.videoMessage?.caption || '';
     const usedPrefix = PREFIXES.find(p => body.startsWith(p));
     if (!usedPrefix) return;
     const [raw, ...args] = body.slice(usedPrefix.length).trim().split(/\s+/);
@@ -167,7 +177,6 @@ async function startBot(dir, opts = {}) {
         startTime,
       });
     }
-  });
 }
 
 startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE });
