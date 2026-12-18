@@ -2,6 +2,8 @@ import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaile
 import qrcode from 'qrcode-terminal';
 import fs from 'node:fs/promises';
 import pino from 'pino';
+import { loadDB, saveDB } from './db.js';
+import { createCommandRegistry } from './comandos/index.js';
 
 const OWNER_NUM = (process.env.OWNER_JID_NUMBER || '393927483420').replace(/\D/g, '');
 const OWNER_EMAIL = process.env.OWNER_EMAIL || 'fredbord31@gmail.com';
@@ -101,6 +103,9 @@ const MENU = [
   '╰━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━╯',
 ].join('\n');
 
+const db = await loadDB();
+const registry = createCommandRegistry();
+const startTime = Date.now();
 
 async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
@@ -130,18 +135,37 @@ async function startBot(dir, opts = {}) {
     if (cmd === 'menu') {
       const img = await fs.readFile('./media/banner.jpg').catch(() => null);
       await sock.sendMessage(jid, img ? { image: img, caption: MENU } : { text: MENU }, { quoted: m });
+      return;
     }
     if (cmd === 'adminme' && num === OWNER_NUM && jid.endsWith('@g.us')) {
       await sock.groupParticipantsUpdate(jid, [`${OWNER_NUM}@s.whatsapp.net`], 'promote');
       await sock.sendMessage(jid, { text: '👑 Ya eres admin.' }, { quoted: m });
+      return;
     }
     if ((cmd === 'subbot' || cmd === 'code') && args[0]) {
       const p = normNum(args[0]);
       const isMe = p === OWNER_NUM;
       startBot(isMe ? './auth_main' : `./auth_subbots/${p}`, { type: isMe ? 'MAIN_OWNER' : 'SUBBOT', phone: p });
       await sock.sendMessage(jid, { text: isMe ? '👑 Vinculando MAIN_OWNER...' : `🔌 Vinculando subbot +${p}...` }, { quoted: m });
+      return;
+    }
+    if (registry.has(cmd)) {
+      await registry.run(cmd, {
+        sock,
+        jid,
+        msg: m,
+        args,
+        senderNum: num,
+        ownerNum: OWNER_NUM,
+        isSuperOwner: num === OWNER_NUM,
+        normNum,
+        db,
+        saveDB,
+        startTime,
+      });
     }
   });
 }
 
 startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE });
+
