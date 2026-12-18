@@ -109,18 +109,20 @@ const startTime = Date.now();
 
 async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
-  const { state, saveCreds } = await useMultiFileAuthState(dir);
+  const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: ['FredCore', 'Chrome', '2.0.0'] });
   sock.ev.on('creds.update', saveCreds);
 
-  if (!state.creds.registered && opts.phone) {
-    setTimeout(async () => console.log('🔑 CÓDIGO:', await sock.requestPairingCode(opts.phone)), 3000);
-  }
-  sock.ev.on('connection.update', ({ connection, lastDisconnect, qr }) => {
-    if (qr && !opts.phone) qrcode.generate(qr, { small: true });
+  let codeRequested = false;
+  sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
+    if (qr && opts.phone && !state.creds.registered && !codeRequested) {
+      codeRequested = true;
+      try { console.log('🔑 CÓDIGO:', await sock.requestPairingCode(opts.phone)); }
+      catch (e) { console.error('Error pidiendo código:', e.message); codeRequested = false; }
+    } else if (qr && !opts.phone) qrcode.generate(qr, { small: true });
     if (connection === 'open') console.log('✅ ONLINE:', isSub ? 'SUBBOT' : 'MAIN_OWNER');
-    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) startBot(dir, opts);
+    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
   });
   sock.ev.on('messages.upsert', async ({ messages }) => {
     const m = messages[0];
