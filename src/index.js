@@ -1,7 +1,6 @@
 import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage } from '@whiskeysockets/baileys';
 import qrcode from 'qrcode-terminal';
 import pino from 'pino';
-import http from 'node:http';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, NOPREFIX, SHORTCUTS } from './commands/meta.js';
@@ -13,15 +12,6 @@ const PAIRING_PHONE = (process.env.PAIRING_PHONE || '').replace(/\D/g, '');
 const normNum = (j = '') => j.replace(/@.+$/, '').replace(/:\d+$/, '').replace(/\D/g, '');
 const strip = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
-
-// Página para ver el código de vinculación en vivo (solo mientras no esté vinculado)
-let currentCode = null;
-let linked = false;
-http.createServer((req, res) => {
-  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
-  const body = linked ? '<h1>Bot vinculado</h1>' : currentCode ? `<p>Código de vinculación</p><h1 style="font-size:64px;letter-spacing:8px">${currentCode}</h1><p>Se renueva cada minuto. WhatsApp > Dispositivos vinculados > Vincular con número de teléfono.</p>` : '<p>Generando código...</p>';
-  res.end(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="2"><body style="font-family:sans-serif;text-align:center;padding:40px">${body}`);
-}).listen(process.env.PORT || 8080, '0.0.0.0');
 
 const db = await loadDB();
 for (const k of ['owners', 'vips', 'bannedUsers']) db[k] ??= [];
@@ -197,24 +187,18 @@ async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
   const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
   const { version } = await fetchLatestBaileysVersion();
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: state.creds.registered ? 'silent' : 'debug' }), browser: Browsers.ubuntu('Chrome') });
+  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome') });
   sock.ev.on('creds.update', saveCreds);
 
-  let lastCodeAt = 0;
+  let codeRequested = false;
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    // Mientras no esté vinculado, se renueva el código cada ~45s para que siempre haya uno vigente
-    if (qr && opts.phone && !state.creds.registered && Date.now() - lastCodeAt > 45000) {
-      lastCodeAt = Date.now();
-      try { currentCode = await sock.requestPairingCode(opts.phone); console.log('🔑 CÓDIGO:', currentCode); }
-      catch (e) { console.error('Error pidiendo código:', e.message); lastCodeAt = 0; }
+    if (qr && opts.phone && !state.creds.registered && !codeRequested) {
+      codeRequested = true;
+      try { console.log('🔑 CÓDIGO:', await sock.requestPairingCode(opts.phone)); }
+      catch (e) { console.error('Error pidiendo código:', e.message); codeRequested = false; }
     } else if (qr && !opts.phone) qrcode.generate(qr, { small: true });
-    if (connection === 'open') { linked = true; currentCode = null; }
     if (connection === 'open') console.log('✅ ONLINE:', isSub ? 'SUBBOT' : 'MAIN_OWNER');
-    if (connection === 'close') {
-      const status = lastDisconnect?.error?.output?.statusCode;
-      console.log('⚠️ Conexión cerrada, código:', status, lastDisconnect?.error?.message || '');
-      if (status !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
-    }
+    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
