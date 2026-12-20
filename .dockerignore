@@ -1,0 +1,8 @@
+node_modules/
+.env
+auth_main/
+auth_subbots/
+media/banner.jpg
+media/banner-music.mp3
+*.log
+
