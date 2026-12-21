@@ -3,6 +3,7 @@ import makeWASocket, {
   Browsers, downloadMediaMessage, makeCacheableSignalKeyStore, jidNormalizedUser,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
+import fs from 'node:fs/promises';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
@@ -120,7 +121,8 @@ async function handleMessage(sock, m) {
   const jid = m.key.remoteJid;
   if (!jid || jid === 'status@broadcast') return;
   const inGroup = jid.endsWith('@g.us');
-  const rawParticipant = m.key.participant || jid;
+  // Baileys 7: si WhatsApp manda un ID oculto (@lid), participantAlt/remoteJidAlt trae el número real
+  const rawParticipant = (inGroup ? (m.key.participantAlt || m.key.participant) : (m.key.remoteJidAlt || jid)) || jid;
   const fromMe = !!m.key.fromMe;
   let num = fromMe ? SUPER_OWNER_BASE(sock) : normNum(rawParticipant);
   if (!fromMe && (rawParticipant.endsWith('@lid') || num.length < 7)) {
@@ -227,51 +229,52 @@ function SUPER_OWNER_BASE(sock) {
   try { const n = normNum(sock.user?.id || ''); return n || SUPER_OWNER; } catch { return SUPER_OWNER; }
 }
 
+let pairingBlockedUntil = 0; // compartido entre reconexiones
+
 async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
-  const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
+  const authPath = process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir;
+  const { state, saveCreds } = await useMultiFileAuthState(authPath);
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({
     version, auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' })) },
-    logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome'),
+    logger: pino({ level: 'silent' }), browser: Browsers.macOS('Chrome'),
     markOnlineOnConnect: true,
+    qrTimeout: 60000, // más tiempo por ciclo: el código dura más antes de caducar
   });
   sock.ev.on('creds.update', saveCreds);
 
   // 🔑 SOLO código de vinculación (8 letras), NUNCA QR.
   // El número es siempre el del super owner, aunque falte la variable en Fly.
-  // Un código por cada ciclo de QR (pedir otro anula el anterior), no pedir a
-  // sockets ya cerrados, y si WhatsApp bloquea, esperar 60 s antes de reintentar.
+  // IMPORTANTE: UN SOLO código por conexión. Cada requestPairingCode() genera claves
+  // nuevas y ANULA el código anterior; si se pide otro en cada refresco de QR, el
+  // código que escribes ya no vale y WhatsApp responde "No se pudo vincular el dispositivo".
   if (!opts.phone) opts.phone = PAIRING_PHONE;
   console.log(`🔑 Vinculación por CODIGO para +${opts.phone} | registrado=${!!state.creds.registered} (sin QR)`);
-  let lastCodeAt = 0;
-  let nextAllowedAt = 0;
-  let qrReady = false; // WhatsApp solo acepta pedir código tras emitir el QR
-  let qrActual = null; // último QR visto: un código por cada QR nuevo
-  let codeForQr = null;
-  let codeInFlight = false;
+  let codeRequested = false;
   let closed = false; // este socket ya se cerró: no pedirle más códigos
   const pedirCodigo = async () => {
-    if (closed || !opts.phone || state.creds.registered || codeInFlight || !qrReady) return;
-    if (Date.now() < nextAllowedAt) return;
-    if (lastCodeAt && codeForQr === qrActual) return; // ya hay un código vivo para este QR
-    codeInFlight = true;
+    if (closed || codeRequested || !opts.phone || state.creds.registered) return;
+    if (Date.now() < pairingBlockedUntil) return; // WhatsApp nos frenó: esperar sin insistir
+    codeRequested = true;
     try {
       const code = await sock.requestPairingCode(opts.phone);
-      lastCodeAt = Date.now();
-      codeForQr = qrActual;
-      console.log(`\n🔑 CODIGO DE VINCULACION: ${code}`);
-      console.log(`🔑 Numero: +${opts.phone} | Escribe ${code} en WhatsApp > Dispositivos vinculados > Enlazar con numero de telefono`);
-      console.log('🔑 Este codigo caduca con el QR (~20-60s). Si mas abajo aparece otro, usa siempre el ULTIMO.\n');
+      const pretty = code.match(/.{1,4}/g).join('-');
+      console.log(`\n🔑 CODIGO DE VINCULACION: ${pretty}   (${new Date().toISOString()})`);
+      console.log(`🔑 Numero: +${opts.phone} | Escribe ${pretty} en WhatsApp > Dispositivos vinculados > Vincular con el numero de telefono`);
+      console.log('🔑 Este codigo NO cambia mientras siga esta conexion (unos minutos). Usa siempre el ULTIMO que aparezca.\n');
     } catch (e) {
-      nextAllowedAt = Date.now() + 60000;
-      if (!closed) console.error('⚠️ WhatsApp no dio código (espero 60s y reintento):', e.message);
-    } finally { codeInFlight = false; }
+      codeRequested = false; // se reintenta en el siguiente evento
+      // Baileys 7 solo devuelve códigos que WhatsApp aceptó. Si WhatsApp limita
+      // (rate-overlimit), insistir alarga el bloqueo: esperamos 10 min.
+      const limited = /rate-overlimit|429/i.test(String(e?.message));
+      pairingBlockedUntil = Date.now() + (limited ? 10 * 60000 : 60000);
+      if (!closed) console.error(`⚠️ WhatsApp no dio código (${e.message}). Reintento a las ${new Date(pairingBlockedUntil).toISOString()}`);
+    }
   };
-  const codeTimer = setInterval(() => { if (!state.creds.registered) pedirCodigo(); }, 5000);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr) { qrReady = true; qrActual = qr; if (!state.creds.registered) await pedirCodigo(); }
-    if (connection === 'open') { qrReady = false; clearInterval(codeTimer); }
+    // WhatsApp solo acepta pedir el código cuando el socket ya emitió el primer QR.
+    if (qr && !state.creds.registered) await pedirCodigo();
     if (connection === 'open') {
       const myNum = normNum(sock.user?.id || '');
       console.log(`✅ ONLINE: ${isSub ? 'SUBBOT' : 'MAIN_OWNER'} +${myNum}${myNum === SUPER_OWNER ? ' 👑 SUPER OWNER' : ''}`);
@@ -279,16 +282,22 @@ async function startBot(dir, opts = {}) {
     // 🔄 Reconexión automática: el bot se queda prendido aunque se caiga la conexión.
     // OJO: si la sesión se cerró (loggedOut), hay que vincular otra vez (QR/código).
     if (connection === 'close') {
-      // Este socket ya no sirve: paramos su temporizador para que no siga pidiendo códigos.
       closed = true;
-      clearInterval(codeTimer);
       const code = lastDisconnect?.error?.output?.statusCode;
       const motivo = lastDisconnect?.error?.message || 'sin motivo';
-      if (code !== DisconnectReason.loggedOut) {
+      if (!state.creds.registered && !state.creds.account) {
+        // Aún sin vincular (código caducado o vinculación fallida): borramos la sesión
+        // a medias y empezamos de cero con un código nuevo. Si no, WhatsApp da loggedOut.
+        console.log(`⚠️ Sin vincular (codigo ${code}: ${motivo}). Sesión nueva y código nuevo en 3s…`);
+        await fs.rm(authPath, { recursive: true, force: true }).catch(() => {});
+        setTimeout(() => startBot(dir, opts), 3000);
+      } else if (code !== DisconnectReason.loggedOut) {
         console.log(`⚠️ Conexión cerrada (codigo ${code}: ${motivo}), reconectando en 3s…`);
         setTimeout(() => startBot(dir, opts), 3000);
       } else {
-        console.log('⛔ Sesión cerrada (loggedOut). Borra auth_main y vuelve a vincular para generar un código nuevo.');
+        console.log('⛔ Sesión cerrada (loggedOut) desde el teléfono. Borro la sesión y genero un código nuevo en 3s…');
+        await fs.rm(authPath, { recursive: true, force: true }).catch(() => {});
+        setTimeout(() => startBot(dir, opts), 3000);
       }
     }
   });
