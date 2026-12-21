@@ -1,6 +1,6 @@
 {
   "name": "fred-core-bot",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "scripts": {
     "start": "node src/index.js"
@@ -10,7 +10,6 @@
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@whiskeysockets/baileys": "^6.7.0",
     "figlet": "^1.13.0",
-    "pino": "^9.0.0",
-    "qrcode-terminal": "^0.12.0"
+    "pino": "^9.0.0"
   }
 }

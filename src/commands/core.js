@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import os from 'node:os';
+import { canAdmin } from '../lib/h.js';
 
 export const coreCommands = {
   ping: async ({ sock, jid, msg, startTime }) => {
@@ -36,26 +37,34 @@ export const coreCommands = {
     if (!txt) return sock.sendMessage(jid, { text: 'Uso: .base64 texto' }, { quoted: msg });
     await sock.sendMessage(jid, { text: Buffer.from(txt).toString('base64') }, { quoted: msg });
   },
-  kick: async ({ sock, jid, msg, senderNum, ownerNum, normNum }) => {
+  kick: async (ctx) => {
+    const { sock, jid, msg, ownerNum, normNum } = ctx;
     if (!jid.endsWith('@g.us')) return;
+    if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     const target = msg.message?.extendedTextMessage?.contextInfo?.participant;
     if (!target) return sock.sendMessage(jid, { text: 'Responde al mensaje del usuario.' }, { quoted: msg });
-    if (normNum(target) === ownerNum || senderNum !== ownerNum) return;
+    if (normNum(target) === ownerNum) return sock.sendMessage(jid, { text: '😎 Al dueño no.' }, { quoted: msg });
     await sock.groupParticipantsUpdate(jid, [target], 'remove');
     await sock.sendMessage(jid, { text: '👢 Expulsado.' }, { quoted: msg });
   },
-  abrir: async ({ sock, jid, msg, isSuperOwner }) => {
-    if (!jid.endsWith('@g.us') || !isSuperOwner) return;
+  abrir: async (ctx) => {
+    const { sock, jid, msg } = ctx;
+    if (!jid.endsWith('@g.us')) return;
+    if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     await sock.groupSettingUpdate(jid, 'not_announcement');
     await sock.sendMessage(jid, { text: '🔓 Grupo abierto.' }, { quoted: msg });
   },
-  cerrar: async ({ sock, jid, msg, isSuperOwner }) => {
-    if (!jid.endsWith('@g.us') || !isSuperOwner) return;
+  cerrar: async (ctx) => {
+    const { sock, jid, msg } = ctx;
+    if (!jid.endsWith('@g.us')) return;
+    if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     await sock.groupSettingUpdate(jid, 'announcement');
     await sock.sendMessage(jid, { text: '🔒 Grupo cerrado.' }, { quoted: msg });
   },
-  hidetag: async ({ sock, jid, msg, args, isSuperOwner }) => {
-    if (!jid.endsWith('@g.us') || !isSuperOwner) return;
+  hidetag: async (ctx) => {
+    const { sock, jid, msg, args } = ctx;
+    if (!jid.endsWith('@g.us')) return;
+    if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     const meta = await sock.groupMetadata(jid);
     const mentions = meta.participants.map((p) => p.id);
     await sock.sendMessage(jid, { text: args.join(' ') || '📢', mentions }, { quoted: msg });

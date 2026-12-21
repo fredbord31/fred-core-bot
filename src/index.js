@@ -1,69 +1,68 @@
-import makeWASocket, { useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion, Browsers, downloadMediaMessage } from '@whiskeysockets/baileys';
-import qrcode from 'qrcode-terminal';
+import makeWASocket, {
+  useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
+  Browsers, downloadMediaMessage, makeCacheableSignalKeyStore, jidNormalizedUser,
+} from '@whiskeysockets/baileys';
 import pino from 'pino';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
-import { CATALOG, DESCRIPTIONS, NOPREFIX, SHORTCUTS } from './commands/meta.js';
-import { sendAnimeClip, getJSON } from './lib/h.js';
+import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
+import { sendAnimeClip } from './lib/h.js';
+import { buildMenu, buildCategory, MENU_FRAMES } from './lib/menu.js';
 
-const OWNER_NUM = (process.env.OWNER_JID_NUMBER || '393927483420').replace(/\D/g, '');
+// 👑 Super owner acreditado: +39 392 748 3420 (siempre dueño principal, aunque no esté en la BD)
+export const SUPER_OWNER = '393927483420';
+const OWNER_NUM = (process.env.OWNER_JID_NUMBER || SUPER_OWNER).replace(/\D/g, '');
 const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
-const PAIRING_PHONE = (process.env.PAIRING_PHONE || '').replace(/\D/g, '');
-const normNum = (j = '') => j.replace(/@.+$/, '').replace(/:\d+$/, '').replace(/\D/g, '');
-const strip = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+// 🔑 SOLO código de vinculación (sin QR): el bot principal siempre se vincula con
+// el número del super owner, aunque en Fly no pongas la variable PAIRING_PHONE.
+const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
+const normNum = (j = '') => String(j || '').replace(/@.+$/, '').replace(/:\d+$/, '').replace(/\D/g, '');
+const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 const db = await loadDB();
 for (const k of ['owners', 'vips', 'bannedUsers']) db[k] ??= [];
 db.users ??= {}; db.groups ??= {};
+if (!db.owners.includes(SUPER_OWNER)) db.owners.push(SUPER_OWNER);
 const registry = createCommandRegistry();
 const startTime = Date.now();
-const prefixes = () => (db.prefix ? [...BASE_PREFIXES, db.prefix] : BASE_PREFIXES);
+const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
+const menuCount = new Map(); // jid -> veces que pidió el menú (para rotar diseño)
 
-const FRASES = [
-  '「 El que no abandona a sus amigos vale más que la basura 」',
-  '「 Si no te gusta tu destino, no lo aceptes 」',
-  '「 Cree en ti, yo creo en el que cree en ti 」',
-  '「 Los sueños no mueren mientras sigas luchando 」',
-  '「 Hoy es un buen día para ser leyenda 」',
-];
-const ADORNOS = ['✦', '❀', '✧', '☾', '♡', '✿', '⚔️', '🌸'];
-const CLIPS = ['dance', 'happy', 'wave', 'smile', 'smug', 'nod', 'highfive', 'blush', 'laugh', 'wink'];
+const CLIPS = ['dance','happy','wave','smile','smug','nod','highfive','blush','laugh','wink',' IT','shy','point','kiss','cry'];
+const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help'].includes(c);
 
-// Menú: UN solo mensaje (video animado con el menú completo como pie)
-const isListed = (c) => registry.has(c) || ['subbot', 'code', 'adminme'].includes(c);
-
-function menuCaption(p) {
-  const a = pickOne(ADORNOS);
-  const head = `${a} *FRED CORE BOT* ${a}\n${pickOne(FRASES)}\n`;
-  const body = CATALOG.map(([name, emoji, cmds]) => {
-    const ok = cmds.filter(([c]) => isListed(c)).map(([c]) => c);
-    return ok.length ? `\n${emoji} *${name}*\n${ok.map((c) => p + c).join(' ')}` : '';
-  }).join('\n');
-  const foot = `\n\n💡 *${p}help comando* explica uno • *${p}menu economia* explica toda una categoría\n⚡ Atajos: ${p}c claim • ${p}r rw • ${p}p play • ${p}m menu (claim y rw también sin prefijo)`;
-  return head + body + foot;
-}
-
-function categoryText(q, p) {
+function findCategory(q, p) {
   const cat = CATALOG.find(([n]) => strip(n).startsWith(q) || strip(n).split(/\W+/).some((w) => w && w === q));
   if (!cat) return null;
   const [name, emoji, cmds] = cat;
-  return `${emoji} *${name}*\n\n${cmds.filter(([c]) => isListed(c)).map(([c, d]) => `▸ *${p}${c}* — ${d}`).join('\n')}`;
+  return buildCategory({ p, name, emoji, cmds, isListed });
 }
 
-async function sendMenu(sock, jid, m, p, args = []) {
+async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   const q = strip(args[0] || '');
-  if (q) {
-    const t = categoryText(q, p);
-    await sock.sendMessage(jid, { text: t || `❌ No hay categoría *${q}*. Usa *${p}menu*.` }, { quoted: m });
+  if (q && !MENU_FRAMES[q]) {
+    const t = findCategory(q, p);
+    await sock.sendMessage(jid, { text: t || `❌ No hay categoría *${q}*.\nCategorías: ${CATALOG.map(([n]) => n.toLowerCase()).join(' · ')}\nUsa *${p}menu* para el menú completo.` }, { quoted: m });
     return;
   }
-  const caption = menuCaption(p);
+  const n = (menuCount.get(jid) || 0) + 1;
+  menuCount.set(jid, n);
+  const styleNames = Object.keys(MENU_FRAMES);
+  const styleName = MENU_FRAMES[q] ? q : styleNames[(n - 1) % styleNames.length] === q ? undefined : undefined;
+  const { text: caption } = buildMenu({
+    p, catalog: CATALOG, isListed,
+    userName: info.userName, startTime, isOwner: info.isSuperOwner,
+    styleName: MENU_FRAMES[q] ? q : styleNames[(n - 1) % styleNames.length],
+  });
   try {
     if (db.customBanner) {
-      const isVid = /\.(mp4|gif)$/i.test(db.customBanner);
-      await sock.sendMessage(jid, isVid ? { video: { url: db.customBanner }, gifPlayback: true, caption } : { image: { url: db.customBanner }, caption }, { quoted: m });
+      const isVid = /\.(mp4|gif|webm)$/i.test(db.customBanner.split('?')[0]);
+      await sock.sendMessage(jid, isVid
+        ? { video: { url: db.customBanner }, gifPlayback: true, caption }
+        : { image: { url: db.customBanner }, caption }, { quoted: m });
     } else {
+      // 🎬 Banner ANIMADO: video con reproducción GIF + el menú como pie
       await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), caption, undefined, 1280);
     }
   } catch (e) {
@@ -73,17 +72,19 @@ async function sendMenu(sock, jid, m, p, args = []) {
 }
 
 function helpFor(cmd, p) {
-  const d = DESCRIPTIONS[cmd];
-  if (!d) return `❌ No conozco *${cmd}*. Usa *${p}menu*.`;
-  return `📖 *${p}${cmd}*\n${d}`;
+  const d = FIND_CMD[cmd] || DESCRIPTIONS[cmd];
+  if (!d) return `❌ No conozco *${cmd}*.\nEscribe *${p}menu* para ver todos los comandos, o *${p}help play* por ejemplo.`;
+  const cat = CATALOG.find(([, , cmds]) => cmds.some(([c]) => c === cmd));
+  const ex = HELP_EXAMPLES[cmd] ? `\n\n📌 *Ejemplo de uso:*\n${HELP_EXAMPLES[cmd]}` : '';
+  return `📖 *${p}${cmd}*${cat ? `  ·  ${cat[1]} ${cat[0]}` : ''}\n${d}${ex}\n\n💡 Escribe *${p}menu* para volver al menú.`;
 }
 
 const spam = new Map();
 const BAD_WORDS = /\b(put[oa]s?|mierda|pendej[oa]s?|idiota|imb[eé]cil|estupid[oa]|cabr[oó]n|malparid[oa]|hijueputa|fuck|bitch|shit)\b/i;
 
-async function enforce(sock, m, jid, num, body, isAdminFn) {
+async function enforce(sock, m, jid, num, body, isAdminFn, isSuperFn) {
   const g = db.groups[jid];
-  if (!g) return false;
+  if (!g || isSuperFn()) return false;
   const del = () => sock.sendMessage(jid, { delete: m.key }).catch(() => {});
   if (g.antilink && /chat\.whatsapp\.com\/[A-Za-z0-9]+/i.test(body) && !(await isAdminFn())) {
     await del(); await sock.sendMessage(jid, { text: `🔗 @${num} no se permiten enlaces de grupos.`, mentions: [`${num}@s.whatsapp.net`] }); return true;
@@ -99,30 +100,54 @@ async function enforce(sock, m, jid, num, body, isAdminFn) {
   return false;
 }
 
+// Resuelve el número real de un participante aunque WhatsApp lo mande con ID oculto (@lid)
+async function resolveNum(sock, jid, candidateJid, rawNum) {
+  if (rawNum === SUPER_OWNER) return rawNum;
+  if (candidateJid && !candidateJid.endsWith('@lid')) return rawNum;
+  try {
+    const meta = await sock.groupMetadata(jid).catch(() => null);
+    const me = meta?.participants?.find((p) => normNum(p.phoneNumber || '') === SUPER_OWNER || normNum(p.id) === SUPER_OWNER);
+    if (me && (normNum(me.id) === rawNum || normNum(me.phoneNumber || '') === rawNum)) return SUPER_OWNER;
+    const hit = meta?.participants?.find((p) => normNum(p.id) === rawNum || normNum(p.phoneNumber || '') === rawNum);
+    if (hit?.phoneNumber) return normNum(hit.phoneNumber);
+  } catch {}
+  try { const clean = jidNormalizedUser(candidateJid); const n = normNum(clean); if (n && !candidateJid.endsWith('@lid')) return n; } catch {}
+  return rawNum;
+}
+
 async function handleMessage(sock, m) {
   if (!m?.message) return;
   const jid = m.key.remoteJid;
   if (!jid || jid === 'status@broadcast') return;
   const inGroup = jid.endsWith('@g.us');
-  const num = m.key.fromMe ? OWNER_NUM : normNum(m.key.participant || jid);
+  const rawParticipant = m.key.participant || jid;
+  const fromMe = !!m.key.fromMe;
+  let num = fromMe ? SUPER_OWNER_BASE(sock) : normNum(rawParticipant);
+  if (!fromMe && (rawParticipant.endsWith('@lid') || num.length < 7)) {
+    num = await resolveNum(sock, jid, rawParticipant, num);
+  }
+  if (fromMe) num = SUPER_OWNER; // mensajes enviados desde el número del bot/dueno
   const msg = m.message.ephemeralMessage?.message || m.message.viewOnceMessage?.message || m.message.viewOnceMessageV2?.message || m.message;
   m.message = msg;
   const body = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || '';
   const ctxInfo = Object.values(msg).find((v) => v && typeof v === 'object' && v.contextInfo)?.contextInfo;
   const quotedText = ctxInfo?.quotedMessage?.conversation || ctxInfo?.quotedMessage?.extendedTextMessage?.text || '';
+  const userName = m.pushName || '';
 
-  const isOwner = num === OWNER_NUM || db.owners.includes(num);
+  const isSuperOwner = num === SUPER_OWNER || num === OWNER_NUM;
+  const isOwner = isSuperOwner || db.owners.includes(num);
   let adminCache = null;
   const isAdminFn = async () => {
-    if (isOwner) return true;
+    if (isOwner || isSuperOwner) return true;
     if (adminCache === null) {
       const meta = await sock.groupMetadata(jid).catch(() => null);
-      adminCache = !!meta?.participants.some((p) => p.admin && (normNum(p.id) === num || normNum(p.phoneNumber || '') === num));
+      adminCache = !!meta?.participants.some((p) => p.admin && (normNum(p.id) === num || normNum(p.phoneNumber || '') === num || normNum(p.id) === SUPER_OWNER && num === SUPER_OWNER));
     }
     return adminCache;
   };
+  const isSuperFn = () => isSuperOwner;
 
-  if (inGroup && !m.key.fromMe) {
+  if (inGroup && !fromMe) {
     const g = (db.groups[jid] ??= {});
     (g.seen ??= {})[num] = Date.now();
     if (g.antiviewonce && (m.message.imageMessage?.viewOnce || m.message.videoMessage?.viewOnce)) {
@@ -132,10 +157,9 @@ async function handleMessage(sock, m) {
         await sock.sendMessage(jid, isImg ? { image: buf, caption: `👁️ Una sola vista de @${num}`, mentions: [`${num}@s.whatsapp.net`] } : { video: buf, caption: `👁️ Una sola vista de @${num}`, mentions: [`${num}@s.whatsapp.net`] });
       } catch {}
     }
-    if (body && await enforce(sock, m, jid, num, body, isAdminFn)) return;
+    if (body && await enforce(sock, m, jid, num, body, isAdminFn, isSuperFn)) return;
   }
 
-  // Detectar comando: con prefijo, o palabra suelta de la lista sin prefijo
   let cmd, args, p = BASE_PREFIXES[0];
   const used = prefixes().find((x) => body.startsWith(x));
   if (used) {
@@ -146,59 +170,115 @@ async function handleMessage(sock, m) {
     cmd = strip(body.trim()); args = [];
   } else return;
   if (!cmd) return;
-  if (['menu', 'help'].includes(SHORTCUTS[cmd])) cmd = SHORTCUTS[cmd];
+  if (SHORTCUTS[cmd]) cmd = SHORTCUTS[cmd];
 
-  if (db.bannedUsers.includes(num) && !isOwner) return;
-  if (db.maintenance && !isOwner) return;
+  if (db.bannedUsers.includes(num) && !isSuperOwner) return;
+  if (db.maintenance && !isSuperOwner) return;
   if (inGroup) {
     const g = db.groups[jid] || {};
-    if (g.banned?.includes(num) && !isOwner) return;
-    if ((g.modoadmin || g.lockcmds) && !(await isAdminFn())) return;
+    if (g.banned?.includes(num) && !isSuperOwner) return;
+    if ((g.modoadmin || g.lockcmds) && !isSuperOwner && !(await isAdminFn())) return;
   }
 
-  if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p, args); return; }
+  if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
-    if (!q) { await sendMenu(sock, jid, m, p); return; }
-    await sock.sendMessage(jid, { text: helpFor(q, p) }, { quoted: m }); return;
+    if (!q) { await sendMenu(sock, jid, m, p, [], { userName, isSuperOwner }); return; }
+    const real = SHORTCUTS[q] || q;
+    await sock.sendMessage(jid, { text: helpFor(real, p) }, { quoted: m }); return;
+  }
+  if (cmd === 'yoowner') {
+    const mine = normNum(sock.user?.id || '');
+    const txt = isSuperOwner
+      ? `👑 *SUPER OWNER ACREDITADO*\n\nHola *${userName || 'Fred'}*, estás conectado como *bot principal*.\n📱 Tu número: +39 392 748 3420\n🤖 Bot: +${mine}\n\nTienes acceso total: banear, grupos, broadcast, reinicio, subbots y todo el menú de dueño.`
+      : isOwner
+        ? `🛡️ *OWNER*\n📱 +${num}\nNo eres el super owner (+39 392 748 3420).`
+        : `👤 *USUARIO*\n📱 +${num}\nEl super owner acreditado es +39 392 748 3420.`;
+    await sock.sendMessage(jid, { text: txt }, { quoted: m }); return;
   }
   if (cmd === 'adminme' && isOwner && inGroup) {
-    await sock.groupParticipantsUpdate(jid, [`${OWNER_NUM}@s.whatsapp.net`], 'promote');
+    const targetJid = isSuperOwner ? `${SUPER_OWNER}@s.whatsapp.net` : `${num}@s.whatsapp.net`;
+    await sock.groupParticipantsUpdate(jid, [targetJid], 'promote').catch(async () => {
+      const meta = await sock.groupMetadata(jid).catch(() => null);
+      const me = meta?.participants?.find((x) => normNum(x.phoneNumber || '') === num || normNum(x.id) === num);
+      if (me) await sock.groupParticipantsUpdate(jid, [me.id], 'promote');
+    });
     await sock.sendMessage(jid, { text: '👑 Ya eres admin.' }, { quoted: m }); return;
   }
   if ((cmd === 'subbot' || cmd === 'code') && isOwner) {
     if (!args[0]) { await sock.sendMessage(jid, { text: 'Uso: *.subbot número* (con código de país)' }, { quoted: m }); return; }
     const phone = normNum(args[0]);
-    const isMe = phone === OWNER_NUM;
+    const isMe = phone === SUPER_OWNER;
     startBot(isMe ? './auth_main' : `./auth_subbots/${phone}`, { type: isMe ? 'MAIN_OWNER' : 'SUBBOT', phone });
     await sock.sendMessage(jid, { text: isMe ? '👑 Vinculando MAIN_OWNER...' : `🔌 Vinculando subbot +${phone}... el código saldrá en los logs del servicio.` }, { quoted: m }); return;
   }
   if (!registry.has(cmd)) return;
 
   try {
-    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: OWNER_NUM, isOwner, isSuperOwner: num === OWNER_NUM, normNum, db, saveDB, startTime });
+    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime });
   } catch (e) {
     console.error(`Error en ${p}${cmd}:`, e?.message || e);
-    await sock.sendMessage(jid, { text: `❌ Falló *${p}${cmd}*: ${String(e?.message || 'error desconocido').slice(0, 200)}` }, { quoted: m });
+    await sock.sendMessage(jid, { text: `❌ Falló *${p}${cmd}*: ${String(e?.message || 'error desconocido').slice(0, 200)}\nPrueba de nuevo o avisa al dueño con ${p}report.` }, { quoted: m });
   }
+}
+
+function SUPER_OWNER_BASE(sock) {
+  // Si el mensaje viene "fromMe", fue enviado desde el número vinculado (el del dueño)
+  try { const n = normNum(sock.user?.id || ''); return n || SUPER_OWNER; } catch { return SUPER_OWNER; }
 }
 
 async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
   const { state, saveCreds } = await useMultiFileAuthState(process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir);
   const { version } = await fetchLatestBaileysVersion();
-  const sock = makeWASocket({ version, auth: state, logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome') });
+  const sock = makeWASocket({
+    version, auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' })) },
+    logger: pino({ level: 'silent' }), browser: Browsers.ubuntu('Chrome'),
+    markOnlineOnConnect: true,
+  });
   sock.ev.on('creds.update', saveCreds);
 
-  let codeRequested = false;
+  // 🔑 SOLO código de vinculación (8 letras), NUNCA QR.
+  // El número es siempre el del super owner, aunque falte la variable en Fly.
+  if (!opts.phone) opts.phone = PAIRING_PHONE;
+  let lastCodeAt = 0;
+  let codeInFlight = false;
+  const pedirCodigo = async () => {
+    if (!opts.phone || state.creds.registered || codeInFlight) return;
+    if (Date.now() - lastCodeAt < 40000) return; // el código dura ~60 s
+    codeInFlight = true;
+    try {
+      const code = await sock.requestPairingCode(opts.phone);
+      lastCodeAt = Date.now();
+      // Línea simple y fácil de encontrar en los Logs de Fly (sin dibujos):
+      console.log(`\n🔑 CODIGO DE VINCULACION: ${code}`);
+      console.log(`🔑 Numero: +${opts.phone} | Escribe ${code} en WhatsApp > Dispositivos vinculados > Enlazar con numero de telefono\n`);
+    } catch (e) {
+      console.error('Error pidiendo código (reintento en el siguiente QR):', e.message);
+    } finally { codeInFlight = false; }
+  };
+  // Baileys emite el evento "qr" aunque usemos código: lo ignoramos a propósito.
+  // En su lugar pedimos el código directamente (también a los pocos segundos de arrancar).
+  const codeTimer = setInterval(() => { if (!state.creds.registered) pedirCodigo(); }, 5000);
+  setTimeout(() => { if (!state.creds.registered) pedirCodigo(); }, 4000);
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    if (qr && opts.phone && !state.creds.registered && !codeRequested) {
-      codeRequested = true;
-      try { console.log('🔑 CÓDIGO:', await sock.requestPairingCode(opts.phone)); }
-      catch (e) { console.error('Error pidiendo código:', e.message); codeRequested = false; }
-    } else if (qr && !opts.phone) qrcode.generate(qr, { small: true });
-    if (connection === 'open') console.log('✅ ONLINE:', isSub ? 'SUBBOT' : 'MAIN_OWNER');
-    if (connection === 'close' && lastDisconnect?.error?.output?.statusCode !== DisconnectReason.loggedOut) setTimeout(() => startBot(dir, opts), 3000);
+    if (qr) { if (!state.creds.registered) await pedirCodigo(); }
+    if (connection === 'open') clearInterval(codeTimer);
+    if (connection === 'open') {
+      const myNum = normNum(sock.user?.id || '');
+      console.log(`✅ ONLINE: ${isSub ? 'SUBBOT' : 'MAIN_OWNER'} +${myNum}${myNum === SUPER_OWNER ? ' 👑 SUPER OWNER' : ''}`);
+    }
+    // 🔄 Reconexión automática: el bot se queda prendido aunque se caiga la conexión.
+    // OJO: si la sesión se cerró (loggedOut), hay que vincular otra vez (QR/código).
+    if (connection === 'close') {
+      const code = lastDisconnect?.error?.output?.statusCode;
+      if (code !== DisconnectReason.loggedOut) {
+        console.log(`⚠️ Conexión cerrada (${code}), reconectando en 3s…`);
+        setTimeout(() => startBot(dir, opts), 3000);
+      } else {
+        console.log('⛔ Sesión cerrada (loggedOut). Borra auth_main y vuelve a vincular para generar un código nuevo.');
+      }
+    }
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
@@ -219,6 +299,7 @@ async function startBot(dir, opts = {}) {
       if (action === 'remove' && g.bye) await sock.sendMessage(id, { text: `👋 ${jids.map((j) => `@${normNum(j)}`).join(' ')} salió del grupo.`, mentions: jids });
     } catch (e) { console.error('Error en participantes:', e.message); }
   });
+  return sock;
 }
 
-startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE });
+startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE || SUPER_OWNER });

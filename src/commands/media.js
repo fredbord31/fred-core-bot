@@ -1,91 +1,78 @@
-import { Quality, Ytdl } from '@distube/ytdl-core';
+import { downloadYouTubeAudio, downloadYouTubeVideo, downloadTikTok, downloadInstagram, downloadFacebook, downloadTwitter, downloadMediaFire, downloadSpotify, fetchJSON } from '../lib/downloaders.js';
 
-const yt = new Ytdl();
-const UA = { 'User-Agent': 'FredCoreBot/2.0' };
-
-export const getJSON = async (url, opts = {}) => {
-  const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(15000), ...opts });
-  if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return r.json();
-};
+const getJSONLocal = fetchJSON;
+export { getJSONLocal as getJSON };
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
-
-const fmtTime = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+const fmtTime = (s) => { s = Math.round(Number(s) || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const MAX_SECONDS = 15 * 60;
 
 async function artistInfo(query, strict = false) {
   try {
-    const d = await getJSON(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=8`);
+    const d = await getJSONLocal(`https://itunes.apple.com/search?term=${encodeURIComponent(query)}&entity=song&limit=8`);
     const ql = query.toLowerCase();
     const t = d.results?.find((r) => ql.includes(r.artistName.toLowerCase())) || (strict ? null : d.results?.[0]);
     if (!t) return null;
-    return {
-      artist: t.artistName,
-      album: t.collectionName,
-      genre: t.primaryGenreName,
-      year: t.releaseDate?.slice(0, 4),
-      cover: t.artworkUrl100?.replace('100x100', '600x600'),
-      title: t.trackName,
-    };
-  } catch {
-    return null;
-  }
+    return { artist: t.artistName, album: t.collectionName, genre: t.primaryGenreName, year: t.releaseDate?.slice(0, 4), cover: t.artworkUrl100?.replace('100x100', '600x600'), title: t.trackName };
+  } catch { return null; }
 }
 
-async function findVideo(query) {
-  const results = await yt.search(query, { limit: 8 });
-  const vids = results.filter((r) => r.url?.includes('watch?v='));
-  const bad = /lullaby|karaoke|cover|instrumental|piano version|tutorial|reaction|8d|slowed|nightcore/i;
-  const wantsBad = bad.test(query);
-  const video = (wantsBad ? vids[0] : vids.find((r) => !bad.test(r.title || ''))) || vids[0] || results[0];
-  if (!video) throw new Error('Sin resultados');
-  return video.url || `https://www.youtube.com/watch?v=${video.id}`;
-}
-
-async function downloadAudio(url) {
-  const info = await yt.getInfo(url);
-  const secs = Number(info.videoDetails.lengthSeconds || 0);
-  if (secs > MAX_SECONDS) throw new Error(`Muy largo (${fmtTime(secs)}). Máximo ${MAX_SECONDS / 60} min.`);
-  const m4a = info.formats.find((f) => f.hasAudio && !f.hasVideo && f.container === 'mp4');
-  const stream = m4a
-    ? yt.download(info, { format: m4a })
-    : yt.download(info, { quality: Quality.HighestAudio, filter: { hasAudio: true, hasVideo: false } });
-  const chunks = [];
-  for await (const c of stream) chunks.push(c);
-  return { info, buffer: Buffer.concat(chunks), secs };
-}
+const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮', ...lines, '╰──────────────────────╯'].join('\n');
 
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
-  if (!q) return text(ctx, '🎧 Uso: *.play nombre de la canción*\nEjemplo: .play Yellow Coldplay');
-  await text(ctx, `🔎 Buscando *${q}*...`);
-  const url = /^https?:\/\//.test(q) ? q : await findVideo(q);
-  const dl = await downloadAudio(url);
-  const d = dl.info.videoDetails;
-  const clean = `${d.title} ${d.author?.name || ''}`.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|lyrics|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
-  const meta = await artistInfo(clean, true);
+  if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
+  await text(ctx, `🔎 Buscando *${q}*…\n_Descargando audio (puede tardar unos segundos)_`);
+  const dl = await downloadYouTubeAudio(q);
+  if (dl.duration && Number(dl.duration) > MAX_SECONDS) {
+    return text(ctx, `⏱️ Ese audio dura ${fmtTime(dl.duration)} y el máximo es ${MAX_SECONDS / 60} min. Prueba con otra canción.`);
+  }
+  const baseTitle = dl.title || q;
+  const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
+  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null) || await artistInfo(clean);
   const lines = [
-    '╭─── 🎧 *REPRODUCIENDO* ───╮',
-    `🎵 *${meta?.title || d.title}*`,
-    `🎤 Artista: *${meta?.artist || d.author?.name || 'Desconocido'}*`,
+    `🎵 *${meta?.title || clean}*`,
+    `🎤 Artista: *${meta?.artist || dl.author || 'Desconocido'}*`,
     meta?.album ? `💿 Álbum: ${meta.album}` : null,
     meta?.genre ? `🎼 Género: ${meta.genre}` : null,
     meta?.year ? `📅 Año: ${meta.year}` : null,
-    `⏱️ Duración: ${fmtTime(dl.secs)}`,
-    `🔗 ${url}`,
-    '╰──────────────────╯',
+    `⏱️ Duración: ${fmtTime(dl.duration)}`,
+    `🔗 ${dl.url}`,
   ].filter(Boolean);
-  const thumb = meta?.cover || d.thumbnails?.at(-1)?.url;
-  if (thumb) await reply(ctx, { image: { url: thumb }, caption: lines.join('\n') });
-  else await text(ctx, lines.join('\n'));
-  await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${d.title}.mp3` });
+  const caption = frame('REPRODUCIENDO', lines);
+  const thumb = meta?.cover || dl.thumb;
+  if (thumb) { try { await reply(ctx, { image: { url: thumb }, caption }); } catch { await text(ctx, caption); } }
+  else await text(ctx, caption);
+  await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.mp3`.slice(0, 80) });
 }
+
+async function ytVideo(ctx) {
+  const q = ctx.args.join(' ').trim();
+  if (!q) return text(ctx, '🎬 *Uso:* *.yt nombre o enlace*\nEjemplo: .yt MrBeast nuevo video\nMáximo 10 minutos.');
+  await text(ctx, `🎬 Buscando y descargando *${q}*…`);
+  const dl = await downloadYouTubeVideo(q);
+  await reply(ctx, { video: dl.buffer, caption: `🎬 ${dl.title || 'Video de YouTube'}`, mimetype: 'video/mp4' });
+}
+
+const dlCmd = (name, icon, fn, usage) => async (ctx) => {
+  const url = ctx.args.find((a) => /^https?:\/\//i.test(a)) || ctx.args.join(' ').trim();
+  if (!url) return text(ctx, `${icon} *Uso:* ${usage}`);
+  await text(ctx, `${icon} Descargando…`);
+  const r = await fn(url);
+  if (name === 'mediafire') {
+    return reply(ctx, { document: r.buffer, mimetype: 'application/octet-stream', fileName: r.filename || 'archivo' });
+  }
+  if (name === 'spotifydl') {
+    await reply(ctx, { audio: r.buffer, mimetype: 'audio/mp4', fileName: `${r.title || 'cancion'}.mp3`.slice(0, 80) });
+    return text(ctx, `🎧 ${r.title || 'Canción de Spotify'}${r.author ? ` — ${r.author}` : ''}`);
+  }
+  await reply(ctx, { video: r.buffer, mimetype: 'video/mp4', caption: `${icon} ${r.title || 'Listo'}`.slice(0, 200) });
+};
 
 async function lyrics(ctx) {
   const q = ctx.args.join(' ').trim();
-  if (!q) return text(ctx, 'Uso: *.lyrics artista - canción*');
+  if (!q) return text(ctx, '🎤 *Uso:* *.lyrics artista - canción*\nEjemplo: .lyrics Bad Bunny - Tití Me Preguntó');
   let a, t;
   if (q.includes('-')) [a, t] = q.split('-').map((s) => s.trim());
   else {
@@ -93,25 +80,42 @@ async function lyrics(ctx) {
     if (!m) return text(ctx, '❌ No encontré esa canción. Usa: .lyrics artista - canción');
     a = m.artist; t = m.title;
   }
-  const d = await getJSON(`https://api.lyrics.ovh/v1/${encodeURIComponent(a)}/${encodeURIComponent(t)}`);
-  await text(ctx, `🎤 *${a} - ${t}*\n\n${(d.lyrics || 'Sin letra').slice(0, 3500)}`);
+  try {
+    const d = await getJSONLocal(`https://api.lyrics.ovh/v1/${encodeURIComponent(a)}/${encodeURIComponent(t)}`);
+    await text(ctx, `🎤 *${a} - ${t}*\n\n${(d.lyrics || 'Sin letra disponible').slice(0, 3500)}`);
+  } catch { await text(ctx, '❌ No encontré la letra de esa canción.'); }
 }
 
 async function cover(ctx) {
   const m = await artistInfo(ctx.args.join(' '));
-  if (!m?.cover) return text(ctx, 'Uso: *.cover canción*');
+  if (!m?.cover) return text(ctx, '💿 *Uso:* *.cover nombre de la canción*');
   await reply(ctx, { image: { url: m.cover }, caption: `💿 ${m.title} — ${m.artist}` });
 }
 
 export const mediaCommands = {
   play,
   play2: play,
+  p: play,
   ytmp3: play,
+  yt: ytVideo,
+  ytmp4: ytVideo,
+  ytv: ytVideo,
+  tiktok: dlCmd('tiktok', '🎵', downloadTikTok, '*.tiktok <enlace de TikTok>*'),
+  tt: dlCmd('tiktok', '🎵', downloadTikTok, '*.tiktok <enlace>*'),
+  instagram: dlCmd('instagram', '📸', downloadInstagram, '*.instagram <enlace de Reel/foto>*'),
+  ig: dlCmd('instagram', '📸', downloadInstagram, '*.instagram <enlace>*'),
+  facebook: dlCmd('facebook', '👍', downloadFacebook, '*.facebook <enlace>*'),
+  fb: dlCmd('facebook', '👍', downloadFacebook, '*.facebook <enlace>*'),
+  twitter: dlCmd('twitter', '🐦', downloadTwitter, '*.twitter <enlace de X>*'),
+  xdl: dlCmd('twitter', '🐦', downloadTwitter, '*.twitter <enlace>*'),
+  mediafire: dlCmd('mediafire', '📁', downloadMediaFire, '*.mediafire <enlace>*'),
+  mf: dlCmd('mediafire', '📁', downloadMediaFire, '*.mediafire <enlace>*'),
+  spotifydl: dlCmd('spotifydl', '🎧', downloadSpotify, '*.spotifydl <enlace de Spotify track>*'),
   lyrics,
   cover,
   spotify: async (ctx) => {
     const m = await artistInfo(ctx.args.join(' '));
-    if (!m) return text(ctx, 'Uso: *.spotify canción*');
-    await text(ctx, `🎵 *${m.title}*\n🎤 ${m.artist}\n💿 ${m.album}\n🎼 ${m.genre} • ${m.year}`);
+    if (!m) return text(ctx, '🎵 *Uso:* *.spotify nombre de la canción*');
+    await text(ctx, frame('SPOTIFY', [`🎵 *${m.title}*`, `🎤 ${m.artist}`, `💿 ${m.album}`, `🎼 ${m.genre} • ${m.year}`]));
   },
 };

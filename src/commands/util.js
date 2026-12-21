@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import { getJSON } from './media.js';
+import { canAdmin } from '../lib/h.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
@@ -151,7 +152,8 @@ export const utilCommands = {
   },
   // Grupos
   tagall: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     const meta = await ctx.sock.groupMetadata(ctx.jid);
     const ids = meta.participants.map((p) => p.id);
     await ctx.sock.sendMessage(ctx.jid, { text: `📢 ${ctx.args.join(' ') || 'Atención'}\n\n${ids.map((i) => `@${i.split('@')[0]}`).join(' ')}`, mentions: ids }, { quoted: ctx.msg });
@@ -162,19 +164,22 @@ export const utilCommands = {
     await text(ctx, `🔗 https://chat.whatsapp.com/${code}`);
   },
   revoke: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     await ctx.sock.groupRevokeInvite(ctx.jid);
     await text(ctx, '♻️ Enlace restablecido.');
   },
   promote: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     const t = mentionedOrQuoted(ctx);
     if (!t) return text(ctx, 'Menciona o responde a alguien.');
     await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'promote');
     await text(ctx, '⬆️ Ascendido a admin.');
   },
   demote: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     const t = mentionedOrQuoted(ctx);
     if (!t) return text(ctx, 'Menciona o responde a alguien.');
     await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'demote');
@@ -187,12 +192,14 @@ export const utilCommands = {
     await ctx.sock.sendMessage(ctx.jid, { text: `👮 *ADMINS*\n${admins.map((a) => `• @${a.id.split('@')[0]}`).join('\n')}`, mentions: admins.map((a) => a.id) }, { quoted: ctx.msg });
   },
   setdesc: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     await ctx.sock.groupUpdateDescription(ctx.jid, ctx.args.join(' '));
     await text(ctx, '✅ Descripción actualizada.');
   },
   setnamegc: async (ctx) => {
-    if (!(await needGroup(ctx)) || !ctx.isSuperOwner) return;
+    if (!(await needGroup(ctx))) return;
+    if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     await ctx.sock.groupUpdateSubject(ctx.jid, ctx.args.join(' '));
     await text(ctx, '✅ Nombre actualizado.');
   },

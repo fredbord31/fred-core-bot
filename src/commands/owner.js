@@ -141,4 +141,9 @@ export const ownerCommands = {
   },
   bots: (ctx) => text(ctx, `🤖 Bot principal: +${ctx.normNum(ctx.sock.user.id)}`),
   mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.normNum(ctx.sock.user.id)}`),
+  yoowner: (ctx) => text(ctx, ctx.isSuperOwner
+    ? `👑 *SUPER OWNER ACREDITADO*\n\n📱 Tú: *+39 392 748 3420*\n🤖 Bot principal: +${ctx.normNum(ctx.sock.user.id)}\n\nEres el dueño principal: acceso total a todo el bot.`
+    : ctx.isOwner
+      ? `🛡️ *OWNER*\n📱 +${ctx.senderNum}\nEl super owner acreditado es +39 392 748 3420.`
+      : `👤 *USUARIO*\n📱 +${ctx.senderNum}\nEl super owner acreditado es +39 392 748 3420.`),
 };

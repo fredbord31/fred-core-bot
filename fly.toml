@@ -7,15 +7,21 @@ app = 'fred-core-bot--bnjfq'
 primary_region = 'iad'
 
 [build]
-[http_service]
-  internal_port = 8080
-  force_https = true
-  auto_stop_machines = 'stop'
-  auto_start_machines = true
-  min_machines_running = 0
-  processes = ['app']
 
+# 🔑 Solo código de vinculación (sin QR): número del bot principal / super owner.
+# En el panel de Fly también debe existir: Settings → Environment variables.
+[env]
+  PAIRING_PHONE = "393927483420"
+  OWNER_JID_NUMBER = "393927483420"
+
+# 🎄 El bot de WhatsApp tiene que estar SIEMPRE prendido (24/7):
+#  - auto_stop_machines = "off": la máquina NUNCA se duerme ni se apaga sola.
+#  - min_machines_running = 1: siempre hay al menos 1 encendida.
+#  - SIN [http_service]: el bot no es una web (es Baileys/WhatsApp); el servicio
+#    HTTP hacía que Fly arrancara/detuviera máquinas según el tráfico web y
+#    las dejaba en STOPPED. Así se queda corriendo en permanencia.
 [[vm]]
-  memory = '256mb'
+  memory = '512mb'
   cpu_kind = 'shared'
   cpus = 1
+  processes = ['app']

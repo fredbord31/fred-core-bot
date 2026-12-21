@@ -1,10 +1,10 @@
 import tls from 'node:tls';
 import figlet from 'figlet';
 import fs from 'node:fs/promises';
-import { Quality, Ytdl } from '@distube/ytdl-core';
+
 import { text, reply, getJSON, getBuffer, ffmpeg, withTmp, mediaOf } from '../lib/h.js';
 
-const yt = new Ytdl();
+
 const host = (s = '') => s.replace(/^https?:\/\//, '').split('/')[0];
 
 async function sticker(ctx) {
@@ -37,18 +37,6 @@ const audioFx = (name, filter) => async (ctx) => {
   });
   await reply(ctx, { audio: out, mimetype: 'audio/mp4' });
 };
-async function ytVideo(ctx) {
-  const q = ctx.args.join(' ');
-  if (!q) return text(ctx, 'Uso: *.yt nombre o enlace*');
-  await text(ctx, '🎬 Descargando video...');
-  const url = /^https?:\/\//.test(q) ? q : (await yt.search(q, { limit: 5 })).find((r) => r.url?.includes('watch?v=')).url;
-  const info = await yt.getInfo(url);
-  if (Number(info.videoDetails.lengthSeconds) > 600) return text(ctx, '❌ Máximo 10 minutos.');
-  const f = info.formats.find((x) => x.hasAudio && x.hasVideo && x.container === 'mp4');
-  if (!f) return text(ctx, '❌ No encontré un formato de video compatible.');
-  const chunks = []; for await (const c of yt.download(info, { format: f })) chunks.push(c);
-  await reply(ctx, { video: Buffer.concat(chunks), caption: `🎬 ${info.videoDetails.title}`, mimetype: 'video/mp4' });
-}
 
 export const toolCommands = {
   s: sticker, toimg,
@@ -58,7 +46,7 @@ export const toolCommands = {
   reverb: audioFx('reverb', 'aecho=0.8:0.88:60:0.4'),
   pitch: audioFx('pitch', 'asetrate=44100*1.15,aresample=44100'),
   denoise: audioFx('denoise', 'afftdn=nf=-25'),
-  yt: ytVideo, ytmp4: ytVideo,
+  // yt / ytmp4 están en media.js (con yt-dlp + respaldos). Estos alias quedan por compatibilidad:
   figlet: (ctx) => text(ctx, '```\n' + figlet.textSync(ctx.args.join(' ').slice(0, 20) || 'Hola') + '\n```'),
   ascii: (ctx) => text(ctx, '```\n' + figlet.textSync(ctx.args.join(' ').slice(0, 20) || 'Hola', { font: 'Small' }) + '\n```'),
   barcode: async (ctx) => {
