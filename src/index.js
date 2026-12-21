@@ -246,14 +246,17 @@ async function startBot(dir, opts = {}) {
   let closed = false; // este socket ya se cerró: no pedirle más códigos
   const pedirCodigo = async () => {
     if (closed || !opts.phone || state.creds.registered || codeInFlight) return;
-    if (Date.now() - lastCodeAt < 40000) return; // el código dura ~60 s
+    // UN solo código por conexión: pedir otro anula el anterior y WhatsApp responde
+    // "No se puede vincular el dispositivo" si escribes un código ya reemplazado.
+    if (lastCodeAt) return;
     codeInFlight = true;
     try {
       const code = await sock.requestPairingCode(opts.phone);
       lastCodeAt = Date.now();
       // Línea simple y fácil de encontrar en los Logs de Fly (sin dibujos):
       console.log(`\n🔑 CODIGO DE VINCULACION: ${code}`);
-      console.log(`🔑 Numero: +${opts.phone} | Escribe ${code} en WhatsApp > Dispositivos vinculados > Enlazar con numero de telefono\n`);
+      console.log(`🔑 Numero: +${opts.phone} | Escribe ${code} en WhatsApp > Dispositivos vinculados > Enlazar con numero de telefono`);
+      console.log('🔑 Este codigo NO cambia mientras siga esta conexion. Si mas abajo aparece otro, usa siempre el ULTIMO.\n');
     } catch (e) {
       if (!closed) console.error('Error pidiendo código (reintento en el siguiente QR):', e.message);
     } finally { codeInFlight = false; }
