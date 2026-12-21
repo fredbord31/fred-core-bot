@@ -243,8 +243,9 @@ async function startBot(dir, opts = {}) {
   if (!opts.phone) opts.phone = PAIRING_PHONE;
   let lastCodeAt = 0;
   let codeInFlight = false;
+  let closed = false; // este socket ya se cerró: no pedirle más códigos
   const pedirCodigo = async () => {
-    if (!opts.phone || state.creds.registered || codeInFlight) return;
+    if (closed || !opts.phone || state.creds.registered || codeInFlight) return;
     if (Date.now() - lastCodeAt < 40000) return; // el código dura ~60 s
     codeInFlight = true;
     try {
@@ -254,7 +255,7 @@ async function startBot(dir, opts = {}) {
       console.log(`\n🔑 CODIGO DE VINCULACION: ${code}`);
       console.log(`🔑 Numero: +${opts.phone} | Escribe ${code} en WhatsApp > Dispositivos vinculados > Enlazar con numero de telefono\n`);
     } catch (e) {
-      console.error('Error pidiendo código (reintento en el siguiente QR):', e.message);
+      if (!closed) console.error('Error pidiendo código (reintento en el siguiente QR):', e.message);
     } finally { codeInFlight = false; }
   };
   // Baileys emite el evento "qr" aunque usemos código: lo ignoramos a propósito.
@@ -271,9 +272,13 @@ async function startBot(dir, opts = {}) {
     // 🔄 Reconexión automática: el bot se queda prendido aunque se caiga la conexión.
     // OJO: si la sesión se cerró (loggedOut), hay que vincular otra vez (QR/código).
     if (connection === 'close') {
+      // Este socket ya no sirve: paramos su temporizador para que no siga pidiendo códigos.
+      closed = true;
+      clearInterval(codeTimer);
       const code = lastDisconnect?.error?.output?.statusCode;
+      const motivo = lastDisconnect?.error?.message || 'sin motivo';
       if (code !== DisconnectReason.loggedOut) {
-        console.log(`⚠️ Conexión cerrada (${code}), reconectando en 3s…`);
+        console.log(`⚠️ Conexión cerrada (codigo ${code}: ${motivo}), reconectando en 3s…`);
         setTimeout(() => startBot(dir, opts), 3000);
       } else {
         console.log('⛔ Sesión cerrada (loggedOut). Borra auth_main y vuelve a vincular para generar un código nuevo.');
