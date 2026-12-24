@@ -9,6 +9,7 @@ import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { sendAnimeClip } from './lib/h.js';
 import { buildMenu, buildCategory, MENU_FRAMES } from './lib/menu.js';
+import { startPairingLoop } from './lib/pairing.js';
 
 // 👑 Super owner acreditado: +39 392 748 3420 (siempre dueño principal, aunque no esté en la BD)
 export const SUPER_OWNER = '393927483420';
@@ -229,8 +230,6 @@ function SUPER_OWNER_BASE(sock) {
   try { const n = normNum(sock.user?.id || ''); return n || SUPER_OWNER; } catch { return SUPER_OWNER; }
 }
 
-let pairingBlockedUntil = 0; // compartido entre reconexiones
-
 async function startBot(dir, opts = {}) {
   const isSub = opts.type === 'SUBBOT';
   const authPath = process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir;
@@ -246,36 +245,23 @@ async function startBot(dir, opts = {}) {
 
   // 🔑 SOLO código de vinculación (8 letras), NUNCA QR.
   // El número es siempre el del super owner, aunque falte la variable en Fly.
-  // IMPORTANTE: UN SOLO código por conexión. Cada requestPairingCode() genera claves
-  // nuevas y ANULA el código anterior; si se pide otro en cada refresco de QR, el
-  // código que escribes ya no vale y WhatsApp responde "No se pudo vincular el dispositivo".
+  // Sale un código al instante y uno NUEVO cada 60 s hasta que se vincule.
+  // Cada código nuevo anula el anterior: vale siempre el ÚLTIMO que aparezca.
   if (!opts.phone) opts.phone = PAIRING_PHONE;
-  console.log(`🔑 Vinculación por CODIGO para +${opts.phone} | registrado=${!!state.creds.registered} (sin QR)`);
-  let codeRequested = false;
+  const yaVinculado = () => !!(state.creds.registered || state.creds.account);
+  console.log(`🔑 Vinculación por CODIGO para +${opts.phone} | registrado=${yaVinculado()} (sin QR)`);
+  let pairing = null; // bucle de códigos de ESTA conexión
   let closed = false; // este socket ya se cerró: no pedirle más códigos
-  const pedirCodigo = async () => {
-    if (closed || codeRequested || !opts.phone || state.creds.registered) return;
-    if (Date.now() < pairingBlockedUntil) return; // WhatsApp nos frenó: esperar sin insistir
-    codeRequested = true;
-    try {
-      const code = await sock.requestPairingCode(opts.phone);
-      const pretty = code.match(/.{1,4}/g).join('-');
-      console.log(`\n🔑 CODIGO DE VINCULACION: ${pretty}   (${new Date().toISOString()})`);
-      console.log(`🔑 Numero: +${opts.phone} | Escribe ${pretty} en WhatsApp > Dispositivos vinculados > Vincular con el numero de telefono`);
-      console.log('🔑 Este codigo NO cambia mientras siga esta conexion (unos minutos). Usa siempre el ULTIMO que aparezca.\n');
-    } catch (e) {
-      codeRequested = false; // se reintenta en el siguiente evento
-      // Baileys 7 solo devuelve códigos que WhatsApp aceptó. Si WhatsApp limita
-      // (rate-overlimit), insistir alarga el bloqueo: esperamos 10 min.
-      const limited = /rate-overlimit|429/i.test(String(e?.message));
-      pairingBlockedUntil = Date.now() + (limited ? 10 * 60000 : 60000);
-      if (!closed) console.error(`⚠️ WhatsApp no dio código (${e.message}). Reintento a las ${new Date(pairingBlockedUntil).toISOString()}`);
-    }
-  };
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
     // WhatsApp solo acepta pedir el código cuando el socket ya emitió el primer QR.
-    if (qr && !state.creds.registered) await pedirCodigo();
+    if (qr && !pairing && !closed && !yaVinculado()) {
+      pairing = startPairingLoop({
+        phone: opts.phone, intervalMs: 60000, isLinked: yaVinculado,
+        requestCode: (ph) => sock.requestPairingCode(ph),
+      });
+    }
     if (connection === 'open') {
+      pairing?.stop();
       const myNum = normNum(sock.user?.id || '');
       console.log(`✅ ONLINE: ${isSub ? 'SUBBOT' : 'MAIN_OWNER'} +${myNum}${myNum === SUPER_OWNER ? ' 👑 SUPER OWNER' : ''}`);
     }
@@ -283,6 +269,7 @@ async function startBot(dir, opts = {}) {
     // OJO: si la sesión se cerró (loggedOut), hay que vincular otra vez (QR/código).
     if (connection === 'close') {
       closed = true;
+      pairing?.stop();
       const code = lastDisconnect?.error?.output?.statusCode;
       const motivo = lastDisconnect?.error?.message || 'sin motivo';
       if (!state.creds.registered && !state.creds.account) {
