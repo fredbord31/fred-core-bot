@@ -116,7 +116,7 @@ async function handleMessage(bot, sock, m) {
 
   const isFred = canChangePrimary(verifiedSender, SUPER_OWNER);
   const isSuperOwner = isFred;
-  const isOwner = !!verifiedSender && OWNER_NUMBERS.includes(verifiedSender);
+  const isOwner = !!verifiedSender && (OWNER_NUMBERS.includes(verifiedSender) || (db.extraOwners || []).includes(verifiedSender));
   let adminCache = null;
   const isAdminFn = async () => {
     if (isOwner || isSuperOwner) return true;
@@ -374,7 +374,11 @@ async function openSocket(bot) {
       if (action === 'add' && g.antiraid) { await sock.groupParticipantsUpdate(id, jids, 'remove'); return; }
       if (action === 'add' && g.welcome) {
         const meta = await sock.groupMetadata(id);
-        await sock.sendMessage(id, { text: `🌸 ¡Bienvenido/a ${jids.map((j) => `@${normNum(j)}`).join(' ')} a *${meta.subject}*!${g.rules ? `\n\n📜 Reglas:\n${g.rules}` : '\nUsa *.menu* para ver los comandos.'}`, mentions: jids });
+        const names = jids.map((j) => `@${normNum(j)}`).join(' ');
+        const caption = `🌸 ¡Bienvenido/a ${names} a *${meta.subject}*!\n\n📜 *Reglas del grupo:*\n${g.rules || 'Respeta a todos, nada de spam ni contenido ofensivo, y sigue las indicaciones de los admins.'}\n\n🤖 Usa *#menu* para ver todos los comandos.\n💬 Pásalo bien y preséntate cuando quieras.`;
+        const banner = typeof db.customBanner === 'string' && /^https?:\/\//.test(db.customBanner) ? db.customBanner : null;
+        if (banner && !/\.(mp4|gif)$/i.test(banner)) await sock.sendMessage(id, { image: { url: banner }, caption, mentions: jids });
+        else await sock.sendMessage(id, { text: caption, mentions: jids });
       }
       if (action === 'remove' && g.bye) await sock.sendMessage(id, { text: `👋 ${jids.map((j) => `@${normNum(j)}`).join(' ')} salió del grupo.`, mentions: jids });
     } catch (e) { console.error('Error en participantes:', e.message); }

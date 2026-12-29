@@ -46,7 +46,13 @@ export const ownerCommands = {
     await ctx.saveDB(ctx.db); await text(ctx, `➖ +${n} ya no es VIP.`);
   },
   viplist: (ctx) => text(ctx, `⭐ *VIPs*\n${list(ctx.db, 'vips').map((n) => `• +${n}`).join('\n') || 'Ninguno'}`),
-  owneradd: (ctx) => text(ctx, 'Solo Fred es dueño del bot. No se pueden añadir otros dueños.'),
+  setowner: async (ctx) => {
+    if (!(await needOwner(ctx))) return;
+    const n = num(ctx); if (!n) return text(ctx, 'Uso: *#setowner @persona*');
+    ctx.db.extraOwners ??= [];
+    if (!ctx.db.extraOwners.includes(n)) ctx.db.extraOwners.push(n);
+    await ctx.saveDB(ctx.db); await text(ctx, `👑 +${n} ahora es dueño del bot.`);
+  },
   ownerdel: (ctx) => text(ctx, 'Solo Fred es dueño del bot. No hay otros dueños que quitar.'),
   auditowner: (ctx) => text(ctx, `👑 *DUEÑO ÚNICO*\n• +${ctx.ownerNum}\n\n🚫 Baneados: ${list(ctx.db, 'bannedUsers').length}\n⭐ VIPs: ${list(ctx.db, 'vips').length}`),
   block: async (ctx) => {

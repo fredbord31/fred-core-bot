@@ -17,7 +17,7 @@ function fixture() {
 test('los comandos confidenciales solo se ejecutan con permisos de dueño', async () => {
   const { ctx, sent } = fixture();
   const registry = createCommandRegistry();
-  for (const cmd of ['auditowner', 'bots', 'syncidentity', 'dbbackup', 'owneradd', 'broadcast']) {
+  for (const cmd of ['auditowner', 'bots', 'syncidentity', 'dbbackup', 'setowner', 'broadcast']) {
     assert.equal(registry.isOwnerOnly(cmd), true);
     await registry.run(cmd, { ...ctx, isOwner: false });
     assert.match(sent.at(-1).text, /Solo el dueño/);
