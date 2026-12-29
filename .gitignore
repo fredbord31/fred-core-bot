@@ -1,4 +1,5 @@
 node_modules/
+.openclaw/tmp/
 .env
 data/
 auth_main/

@@ -13,12 +13,19 @@ export function learnParticipants(participants = []) {
   for (const p of participants) { learnLid(p.id, p.phoneNumber); learnLid(p.lid, p.id); }
 }
 export const normNum = (j = '') => (isLid(j) ? known.get(bare(j)) || bare(j) : bare(j));
+// Para permisos no se puede confundir un ID oculto sin resolver con un teléfono.
+export const verifiedPhone = (j) => isLid(j) ? known.get(bare(j)) || '' : isPhone(j) ? bare(j) : '';
+export const verifiedSenderPhone = (key, user) => {
+  if (key.fromMe) return verifiedPhone(user?.id) || verifiedPhone(user?.lid);
+  if (key.remoteJid?.endsWith('@g.us')) return verifiedPhone(key.participantAlt) || verifiedPhone(key.participant);
+  return verifiedPhone(key.remoteJidAlt) || verifiedPhone(key.remoteJid);
+};
 
 /** Averigua los números reales de los IDs ocultos que aún no conocemos. */
 export async function resolveLids(sock, jids) {
   for (const j of jids) {
     if (!isLid(j) || known.has(bare(j))) continue;
     const pn = await sock.signalRepository?.lidMapping?.getPNForLID?.(j)?.catch?.(() => null);
-    if (pn) known.set(bare(j), bare(pn));
+    if (isPhone(pn)) learnLid(j, pn);
   }
 }

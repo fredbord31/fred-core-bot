@@ -3,14 +3,21 @@
 Bot de WhatsApp (Baileys) con música, descargas, anime/RW, economía, juegos, IA, stickers y administración de grupos.
 
 ## 👑 Super owner acreditado
-**+39 392 748 3420** — siempre reconocido como dueño principal (bot principal), aunque WhatsApp oculte el número con IDs `@lid`.  
+Fred conserva el acceso de superpropietario aunque el bot principal use el número de otra persona. Vincular o promover un número no le concede permisos de propietario.
+
 Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACREDITADO`.
+
+## 👑 Cambiar de bot principal
+- `#bots` muestra los números conectados y cuál es el principal.
+- Solo Fred puede enviar `#principal número` por privado a cualquier bot en línea. El número de destino debe estar vinculado y conectado; usa el código de país.
+- `#principal` sin número muestra el actual. El cambio se guarda y la sesión anterior sigue como subbot. La página privada pasa a mostrar el nuevo principal.
+- Para añadir otro número cuando ya hay un bot conectado, usa `#subbot número` por privado. La persona dueña del número debe aceptar la vinculación en su propio WhatsApp.
 
 ## 📱 Menú 🎄 (¡FELIZ NAVIDAD!)
 - Escribe `.menu`, `#menu` (también `menu` / `menú` sin prefijo).
-- Sale un **banner animado** (video GIF) con el menú como pie.
+- Sale un **banner animado** (video GIF) y el menú completo. Si el banner no se puede enviar, sale el menú en texto.
 - **Decoración y frases de Navidad** 🎅🏻🎄☃️: árbol navideño, Santa, nieve, renos, luces y mensajes bonitos de Navidad que rotan en cada menú.
-- **Cada vez cambia el diseño**: navidad 🎄, santa 🎅🏻, nieve ❄️, renos 🦌, luces ✨ y muérdago 💖 (rota en ese orden).
+- **Cada petición de `#menu` cambia de diseño** en ese chat: Navidad, Santa, nieve, renos, luces y muérdago, con encabezados y adornos distintos.
 - Cada comando lleva su explicación/ejemplo.
 - `.menu <categoría>` → solo esa categoría. Ej: `.menu música`, `.menu economía`
 - `.help <comando>` → explicación con ejemplo de uso.

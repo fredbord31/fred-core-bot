@@ -9,19 +9,19 @@ import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { sendAnimeClip } from './lib/h.js';
-import { buildMenu, buildCategory, MENU_FRAMES } from './lib/menu.js';
+import { buildMenu, buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
 import { createPairing, PairingError } from './lib/pairing.js';
-import { learnLid, learnParticipants, normNum, resolveLids } from './lib/lid.js';
+import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
+import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
 import { ytDlpBin } from './lib/downloaders.js';
 import { startWeb } from './web.js';
 import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
-// 👑 Super owner acreditado: +39 392 748 3420 (siempre dueño principal, aunque no esté en la BD)
+// Fred conserva sus permisos aunque el bot principal use otro número.
 export const SUPER_OWNER = '393927483420';
 const OWNER_NUM = (process.env.OWNER_JID_NUMBER || SUPER_OWNER).replace(/\D/g, '');
 const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
-// 🔑 SOLO código de vinculación (sin QR): el bot principal siempre se vincula con
-// el número del super owner, aunque en Fly no pongas la variable PAIRING_PHONE.
+// Número inicial de la página de vinculación (independiente del dueño).
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
 // Huella SHA-256 de la clave del enlace de vinculación (la clave en sí no está en el código).
 const LINK_KEY_SHA256 = process.env.LINK_KEY_SHA256 || '6000fba81345392a0229cfc7803dd850c3209860bd842cee3001d686307f26b6';
@@ -35,10 +35,10 @@ if (!db.owners.includes(SUPER_OWNER)) db.owners.push(SUPER_OWNER);
 const registry = createCommandRegistry();
 const startTime = Date.now();
 const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
-const menuCount = new Map(); // jid -> veces que pidió el menú (para rotar diseño)
+const menuStyles = new Map(); // chat -> último diseño mostrado, compartido entre bots
 
 const CLIPS = ['dance','happy','wave','smile','smug','nod','highfive','blush','laugh','wink','think','thumbsup','shrug','kiss','cry'];
-const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help'].includes(c);
+const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help','yoowner','principal'].includes(c);
 
 function findCategory(q, p) {
   const cat = CATALOG.find(([n]) => strip(n).startsWith(q) || strip(n).split(/\W+/).some((w) => w && w === q));
@@ -49,19 +49,21 @@ function findCategory(q, p) {
 
 async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   const q = strip(args[0] || '');
-  if (q && !MENU_FRAMES[q]) {
+  if (q && !Object.hasOwn(MENU_FRAMES, q)) {
     const t = findCategory(q, p);
     await sock.sendMessage(jid, { text: t || `❌ No hay categoría *${q}*.\nCategorías: ${CATALOG.map(([n]) => n.toLowerCase()).join(' · ')}\nUsa *${p}menu* para el menú completo.` }, { quoted: m });
     return;
   }
-  const n = (menuCount.get(jid) || 0) + 1;
-  menuCount.set(jid, n);
-  const styleNames = Object.keys(MENU_FRAMES);
-  const { text: caption } = buildMenu({
+  const styleName = q || nextMenuStyle(menuStyles.get(jid));
+  menuStyles.set(jid, styleName);
+  if (menuStyles.size > 2000) menuStyles.delete(menuStyles.keys().next().value);
+  const { text: menuText, heading } = buildMenu({
     p, catalog: CATALOG, isListed,
     userName: info.userName, startTime, isOwner: info.isSuperOwner,
-    styleName: MENU_FRAMES[q] ? q : styleNames[(n - 1) % styleNames.length],
+    styleName,
   });
+  const separate = menuText.length > 900;
+  const caption = separate ? heading : menuText;
   try {
     if (db.customBanner) {
       const isVid = /\.(mp4|gif|webm)$/i.test(db.customBanner.split('?')[0]);
@@ -74,8 +76,10 @@ async function sendMenu(sock, jid, m, p, args = [], info = {}) {
     }
   } catch (e) {
     console.error('Banner falló:', e.message);
-    await sock.sendMessage(jid, { text: caption }, { quoted: m });
+    await sock.sendMessage(jid, { text: menuText }, { quoted: m });
+    return;
   }
+  if (separate) await sock.sendMessage(jid, { text: menuText }, { quoted: m });
 }
 
 function helpFor(cmd, p) {
@@ -119,9 +123,10 @@ async function handleMessage(bot, sock, m) {
   learnLid(m.key.participant, m.key.participantAlt);
   learnLid(jid, m.key.remoteJidAlt);
   if (inGroup) await groupMeta(sock, jid).catch(() => null); // aprende los números de los IDs ocultos
-  await resolveLids(sock, [rawParticipant]);
-  // Lo escrito desde el número vinculado es del dueño SOLO en el bot principal; en un subbot es de su usuario.
-  const num = fromMe ? (bot.main ? SUPER_OWNER : normNum(sock.user?.id)) : normNum(rawParticipant);
+  learnLid(sock.user?.id, sock.user?.lid);
+  await resolveLids(sock, [m.key.participant, m.key.participantAlt, jid, m.key.remoteJidAlt, sock.user?.id, sock.user?.lid]);
+  const verifiedSender = verifiedSenderPhone(m.key, sock.user);
+  const num = verifiedSender || normNum(fromMe ? sock.user?.id : rawParticipant);
   const msg = m.message.ephemeralMessage?.message || m.message.viewOnceMessage?.message || m.message.viewOnceMessageV2?.message || m.message;
   m.message = msg;
   const body = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || '';
@@ -130,8 +135,9 @@ async function handleMessage(bot, sock, m) {
   const userName = m.pushName || '';
   if (ctxInfo) await resolveLids(sock, [ctxInfo.participant, ...(ctxInfo.mentionedJid || [])]);
 
-  const isSuperOwner = num === SUPER_OWNER || num === OWNER_NUM;
-  const isOwner = isSuperOwner || db.owners.includes(num);
+  const isFred = canChangePrimary(verifiedSender, SUPER_OWNER);
+  const isSuperOwner = !!verifiedSender && (isFred || verifiedSender === OWNER_NUM);
+  const isOwner = isSuperOwner || (!!verifiedSender && db.owners.includes(verifiedSender));
   let adminCache = null;
   const isAdminFn = async () => {
     if (isOwner || isSuperOwner) return true;
@@ -184,16 +190,33 @@ async function handleMessage(bot, sock, m) {
     await sock.sendMessage(jid, { text: helpFor(real, p) }, { quoted: m }); return;
   }
   if (cmd === 'yoowner') {
-    const mine = normNum(sock.user?.id || '');
     const txt = isSuperOwner
-      ? `👑 *SUPER OWNER ACREDITADO*\n\nHola *${userName || 'Fred'}*, estás conectado como *bot principal*.\n📱 Tu número: +39 392 748 3420\n🤖 Bot: +${mine}\n\nTienes acceso total: banear, grupos, broadcast, reinicio, subbots y todo el menú de dueño.`
-      : isOwner
-        ? `🛡️ *OWNER*\n📱 +${num}\nNo eres el super owner (+39 392 748 3420).`
-        : `👤 *USUARIO*\n📱 +${num}\nEl super owner acreditado es +39 392 748 3420.`;
+      ? `👑 *SUPER OWNER ACREDITADO*\n🤖 Este bot: +${bot.phone} (${bot === primaryRole.current() ? 'principal' : 'subbot'})\nTienes acceso a todos los comandos de propietario.${isFred ? ` Solo tú puedes usar *${p}principal*.` : ''}`
+      : isOwner ? '🛡️ *OWNER*' : '👤 *USUARIO*';
     await sock.sendMessage(jid, { text: txt }, { quoted: m }); return;
   }
+  if (cmd === 'principal') {
+    const say = (text) => sock.sendMessage(jid, { text }, { quoted: m });
+    if (!isFred) { await say('⛔ Solo Fred puede cambiar el bot principal.'); return; }
+    if (inGroup) { await say('Envíame este comando por privado.'); return; }
+    if (!args.length) { await say(`👑 Bot principal: +${primaryRole.current().phone}.\nPara cambiarlo: *${p}principal número* (con código de país).`); return; }
+    const phone = normalizePhone(args.join(' '));
+    if (!phone) { await say(`Uso: *${p}principal número* (con código de país).`); return; }
+    let outcome;
+    try {
+      outcome = await primaryRole.promote(phone);
+    } catch (e) {
+      console.error('No pude guardar el bot principal:', e.message);
+      await say('❌ No pude guardar el cambio. El bot principal no ha cambiado.');
+      return;
+    }
+    await say(outcome === 'offline' ? '❌ Ese número debe estar vinculado y en línea. Usa #bots para ver los conectados.'
+      : outcome === 'unchanged' ? `👑 +${phone} ya es el bot principal.`
+      : `✅ +${phone} es el bot principal. El anterior queda como subbot sin perder su sesión.`);
+    return;
+  }
   if (cmd === 'adminme' && isOwner && inGroup) {
-    const targetJid = isSuperOwner ? `${SUPER_OWNER}@s.whatsapp.net` : `${num}@s.whatsapp.net`;
+    const targetJid = `${verifiedSender}@s.whatsapp.net`;
     await sock.groupParticipantsUpdate(jid, [targetJid], 'promote').catch(async () => {
       const meta = await sock.groupMetadata(jid).catch(() => null);
       const me = meta?.participants?.find((x) => normNum(x.phoneNumber || '') === num || normNum(x.id) === num);
@@ -204,11 +227,12 @@ async function handleMessage(bot, sock, m) {
   if (cmd === 'subbot' || cmd === 'code') {
     const say = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
     if (!isOwner) { await say('⛔ Solo el dueño del bot.'); return; }
-    const phone = normNum(args[0] || '');
-    if (phone.length < 8) { await say(`Uso: *${p}subbot número* (con código de país)`); return; }
-    if (phone === mainBot.phone) { await say('👑 Ese número es el del bot principal.'); return; }
-    const sub = getSubbot(phone);
-    if (sub.linked) { await say(`✅ +${phone} ya está vinculado como subbot.`); return; }
+    if (inGroup) { await say('Pide el código por privado; no lo publiques en un grupo.'); return; }
+    const phone = normalizePhone(args.join(' '));
+    if (!phone) { await say(`Uso: *${p}subbot número* (con código de país)`); return; }
+    const sub = findBot(phone) || getSubbot(phone);
+    if (sub.removing) { await say('Espera a que termine de borrarse la sesión antes de vincularla de nuevo.'); return; }
+    if (sub.linked) { await say(`✅ +${phone} ya está vinculado (${sub === primaryRole.current() ? 'principal' : 'subbot'}).`); return; }
     await say(`🔌 Pidiendo código para +${phone}…`);
     try {
       const { code } = await requestCode(sub);
@@ -219,7 +243,7 @@ async function handleMessage(bot, sock, m) {
   if (!registry.has(cmd)) return;
 
   try {
-    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime, receivedAt, listBots, stopSubbot });
+    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime, receivedAt, listBots, stopSubbot, botPhone: bot.phone, isPrimaryBot: bot === primaryRole.current() });
   } catch (e) {
     console.error(`Error en ${p}${cmd}:`, e?.message || e);
     await sock.sendMessage(jid, { text: `❌ Falló *${p}${cmd}*: ${String(e?.message || 'error desconocido').slice(0, 200)}\nPrueba de nuevo o avisa al dueño con ${p}report.` }, { quoted: m });
@@ -239,20 +263,47 @@ async function groupMeta(sock, jid) {
   return meta;
 }
 
-const newBot = (dir, phone, main) => ({ dir, phone, main, sock: null, ready: null, status: 'idle', linked: false, retries: 0, stopped: false, pairing: createPairing() });
-const mainBot = newBot(MAIN_AUTH, PAIRING_PHONE, true);
-const subbots = new Map(); // número -> bot
+const normalizePhone = (value) => {
+  if (!/^\+?[\d\s()-]+$/.test(value)) return '';
+  const phone = value.replace(/\D/g, '');
+  return /^[1-9]\d{7,14}$/.test(phone) ? phone : '';
+};
+const newBot = (dir, phone) => ({ dir, phone, sock: null, ready: null, status: 'idle', linked: false, retries: 0, stopped: false, pairing: createPairing() });
+const readCreds = (dir) => fs.readFile(path.join(dir, 'creds.json'), 'utf8').then(JSON.parse).catch(() => null);
+const initialCreds = await readCreds(MAIN_AUTH);
+const initialPhone = verifiedPhone(initialCreds?.me?.id) || PAIRING_PHONE;
+const initialBot = newBot(MAIN_AUTH, initialPhone);
+const subbots = new Map(); // número -> bot; no cambia el directorio al promoverlo
 const getSubbot = (phone) => {
-  if (!subbots.has(phone)) subbots.set(phone, newBot(subbotAuth(phone), phone, false));
+  if (!subbots.has(phone)) subbots.set(phone, newBot(subbotAuth(phone), phone));
   return subbots.get(phone);
 };
-const listBots = () => [mainBot, ...subbots.values()].filter((b) => b.status === 'online').map((b) => ({ number: normNum(b.sock.user?.id), main: b.main }));
+const findBot = (phone) => phone === initialBot.phone ? initialBot : subbots.get(phone);
+for (const phone of await fs.readdir(SUBBOTS_DIR).catch(() => [])) {
+  if (/^\d+$/.test(phone) && phone !== initialBot.phone) getSubbot(phone);
+}
+const primaryRole = createPrimaryRole({ initial: initialBot, savedPhone: db.primaryBotPhone, findBot,
+  async persist(phone) {
+    const previous = db.primaryBotPhone;
+    db.primaryBotPhone = phone;
+    try { await saveDB(db); } catch (e) { db.primaryBotPhone = previous; throw e; }
+  },
+});
+const allBots = () => [initialBot, ...subbots.values()];
+const listBots = () => allBots().filter((b) => b.status === 'online' && !b.removing).map((b) => ({ number: b.phone, main: b === primaryRole.current() })).sort((a, b) => Number(b.main) - Number(a.main));
 async function stopSubbot(phone) {
-  const bot = subbots.get(phone);
-  if (!bot) return;
+  const bot = findBot(phone);
+  if (!bot || bot.removing) return 'missing';
+  if (bot === initialBot || bot === primaryRole.current() || bot.promoting) return 'protected';
+  bot.removing = true;
   bot.stopped = true;
-  subbots.delete(phone);
-  await bot.sock?.logout().catch(() => {});
+  try {
+    await bot.sock?.logout().catch(() => {});
+    await fs.rm(bot.dir, { recursive: true, force: true });
+    subbots.delete(phone);
+  } finally {
+    bot.removing = false;
+  }
 }
 
 const withTimeout = (promise, ms, message) => {
@@ -302,7 +353,7 @@ async function openSocket(bot) {
     if (qr) markReady(); // WhatsApp ya acepta pedir el código
     if (connection === 'open') {
       bot.status = 'online'; bot.linked = true; bot.retries = 0; bot.pairing.clear();
-      console.log(`✅ ONLINE: ${bot.main ? 'BOT PRINCIPAL' : 'SUBBOT'} +${normNum(sock.user?.id)}`);
+      console.log(`✅ ONLINE: ${bot === primaryRole.current() ? 'BOT PRINCIPAL' : 'SUBBOT'} +${bot.phone}`);
     }
     if (connection !== 'close') return;
     const code = lastDisconnect?.error?.output?.statusCode;
@@ -325,6 +376,7 @@ async function openSocket(bot) {
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
+      if (bot.stopped || bot.sock !== sock) return;
       try { await handleMessage(bot, sock, m); }
       catch (e) { console.error('Error en mensaje:', e?.message || e); }
     }
@@ -348,7 +400,7 @@ async function openSocket(bot) {
 
 // Conecta un número solo si ya tiene sesión guardada
 async function resume(bot) {
-  const creds = await fs.readFile(path.join(bot.dir, 'creds.json'), 'utf8').then(JSON.parse).catch(() => null);
+  const creds = await readCreds(bot.dir);
   if (!creds?.registered && !creds?.account) return false;
   bot.linked = true;
   await openSocket(bot).catch((e) => { console.error(`No pude conectar +${bot.phone}:`, e.message); reconnect(bot); });
@@ -358,7 +410,7 @@ async function resume(bot) {
 process.on('unhandledRejection', (e) => console.error('Error no controlado:', e?.message || e));
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, async () => {
-    for (const b of [mainBot, ...subbots.values()]) { b.stopped = true; b.sock?.end(undefined); }
+    for (const b of allBots()) { b.stopped = true; b.sock?.end(undefined); }
     await saveDB(db).catch((e) => console.error('No pude guardar los datos:', e.message));
     process.exit(0);
   });
@@ -367,13 +419,17 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 startWeb({
   port: Number(process.env.PORT) || 3000,
   keyHash: LINK_KEY_SHA256,
-  requestCode: () => requestCode(mainBot),
-  getState: () => ({
-    status: mainBot.status, linked: mainBot.linked, phone: mainBot.phone,
-    number: mainBot.status === 'online' ? normNum(mainBot.sock.user?.id) : null,
-    code: mainBot.pairing.current(), blockedUntil: mainBot.pairing.blockedUntil,
-  }),
+  requestCode: () => requestCode(primaryRole.current()),
+  getState: () => {
+    const bot = primaryRole.current();
+    return {
+      status: bot.status, linked: bot.linked, phone: bot.phone,
+      number: bot.status === 'online' ? bot.phone : null,
+      code: bot.pairing.current(), blockedUntil: bot.pairing.blockedUntil,
+    };
+  },
 });
-if (!(await resume(mainBot))) console.log(`🔑 +${mainBot.phone} sin vincular. Pide el código desde la página de vinculación.`);
-for (const phone of await fs.readdir(SUBBOTS_DIR).catch(() => [])) if (/^\d+$/.test(phone)) await resume(getSubbot(phone));
+await Promise.all(allBots().map(async (bot) => {
+  if (!(await resume(bot)) && bot === primaryRole.current()) console.log(`🔑 +${bot.phone} sin vincular. Pide el código desde la página de vinculación.`);
+}));
 ytDlpBin().catch((e) => console.error('Descargas no disponibles todavía:', e.message));

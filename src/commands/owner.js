@@ -2,7 +2,6 @@ import { text, reply, target, needOwner, getBuffer, ctxInfo } from '../lib/h.js'
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import fs from 'node:fs/promises';
 import { DB_PATH } from '../db.js';
-import { subbotAuth } from '../paths.js';
 
 const num = (ctx, i = 0) => ctx.normNum(target(ctx) || ctx.args[i] || '');
 const list = (db, k) => (db[k] ??= []);
@@ -139,15 +138,11 @@ export const ownerCommands = {
   delsubbot: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.delsubbot número*');
-    await ctx.stopSubbot(n);
-    await fs.rm(subbotAuth(n), { recursive: true, force: true });
+    const outcome = await ctx.stopSubbot(n);
+    if (outcome === 'protected') return text(ctx, '⛔ No puedes borrar este bot con .delsubbot. Si está siendo promovido, espera a que termine.');
+    if (outcome === 'missing') return text(ctx, '❌ No existe un subbot con ese número.');
     await text(ctx, `🗑️ Sesión de subbot +${n} eliminada.`);
   },
   bots: (ctx) => text(ctx, `🤖 *BOTS CONECTADOS*\n${ctx.listBots().map((b) => `• +${b.number}${b.main ? ' (principal)' : ' (subbot)'}`).join('\n')}`),
-  mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.normNum(ctx.sock.user.id)}`),
-  yoowner: (ctx) => text(ctx, ctx.isSuperOwner
-    ? `👑 *SUPER OWNER ACREDITADO*\n\n📱 Tú: *+39 392 748 3420*\n🤖 Bot principal: +${ctx.normNum(ctx.sock.user.id)}\n\nEres el dueño principal: acceso total a todo el bot.`
-    : ctx.isOwner
-      ? `🛡️ *OWNER*\n📱 +${ctx.senderNum}\nEl super owner acreditado es +39 392 748 3420.`
-      : `👤 *USUARIO*\n📱 +${ctx.senderNum}\nEl super owner acreditado es +39 392 748 3420.`),
+  mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.botPhone} (${ctx.isPrimaryBot ? 'principal' : 'subbot'})`),
 };

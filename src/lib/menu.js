@@ -1,5 +1,4 @@
-// 🎄 MENÚ NAVIDEÑO: cada vez que alguien escribe .menu / #menu sale un diseño DISTINTO.
-// El banner es un video animado (gifPlayback) y el texto va como pie del video.
+// Cada diseño tiene su propio encabezado. El banner animado es opcional.
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 
 // 🌲 Árbol de Navidad decorado (entra en el encabezado de todos los diseños)
@@ -17,34 +16,39 @@ export const MENU_FRAMES = {
   navidad: {
     top: '🎅🏻━━━━━━━━━━━━━━━━🎅🏻', mid: '🎄', bot: '🎄━━━━━━━━━━━━━━━━🎄',
     catL: '🎄 *_', catR: '_* 🎄', item: '   ✨', foot: '🎄━━━━━━━━━━━━━━━━🎄',
-    title: '🎄 *FELIZ NAVIDAD* 🎄',
+    title: '🎄 *FELIZ NAVIDAD* 🎄', art: ARBOL,
   },
   santa: {
     top: '🦌🛷━━━━━━━━━━━━━━🛷🦌', mid: '🎅🏻', bot: '🎅🏻━━━━━━━━━━━━━━━━🎅🏻',
     catL: '🦌', catR: '🛷', item: '  🎁', foot: '🦌━━━━━━━━━━━━━━━━🦌',
-    title: '🎅🏻 *FRED CORE BOT* 🎅🏻',
+    title: '🎅🏻 *EL TALLER DE SANTA* 🎅🏻', art: ['      🎅🏻', '   🎁 🎁 🎁'],
   },
   nieve: {
     top: '❄️━━━━━━━━━━━━━━━━❄️', mid: '☃️', bot: '❄️━━━━━━━━━━━━━━━━❄️',
     catL: '❄️ *_', catR: '_* ❄️', item: '   ❄️', foot: '❄️❄️❄️❄️❄️❄️❄️❄️❄️',
-    title: '❄️ *F R E D   C O R E* ❄️',
+    title: '❄️ *MODO NIEVE* ❄️', art: ['   ❄️      ❄️', '       ☃️', '❄️              ❄️'],
   },
   renos: {
     top: '🦌━━━━━━━━━━━━━━━━🦌', mid: '🔔', bot: '🦌━━━━━━━━━━━━━━━━🦌',
     catL: '🔔', catR: '🔔', item: '  🦌', foot: '🔔━━━━━━━━━━━━━━━━🔔',
-    title: '🦌 *FRED CORE BOT* 🦌',
+    title: '🦌 *RUTA DE LOS RENOS* 🦌', art: ['🛷 ── 🦌 ── 🦌'],
   },
   luces: {
     top: '✨━━━━━━━━━━━━━━━━✨', mid: '💡', bot: '✨━━━━━━━━━━━━━━━━✨',
     catL: '🌟', catR: '🌟', item: '  ✨', foot: '✨━━━━━━━━━━━━━━━━✨',
-    title: '🌟 *FELIZ NAVIDAD* 🌟',
+    title: '🌟 *FESTIVAL DE LUCES* 🌟', art: ['🔴 ─ 🟡 ─ 🟢 ─ 🔵', '   ✦      ✦      ✦'],
   },
   muerdago: {
     top: '♥━━━━━━━━━━━━━━━♥', mid: '🎄', bot: '♥━━━━━━━━━━━━━━━♥',
     catL: '♡', catR: '♡', item: '  →', foot: '♥━━━━━━━━━━━━━━━♥',
-    title: '💖 *FELIZ NAVIDAD* 💖',
+    title: '💖 *BAJO EL MUÉRDAGO* 💖', art: ['      🌿🎀🌿', '        ♥'],
   },
 };
+
+export function nextMenuStyle(previous) {
+  const styles = Object.keys(MENU_FRAMES);
+  return styles[(styles.indexOf(previous) + 1) % styles.length];
+}
 
 // 🎄 Frases bonitas de Navidad (rotan en cada menú)
 const FRASES = [
@@ -79,7 +83,7 @@ const fmtUptime = (ms) => {
  */
 export function buildMenu({ p, catalog, isListed, userName = '', startTime = Date.now(), isOwner = false, styleName = null }) {
   const names = Object.keys(MENU_FRAMES);
-  const key = styleName && MENU_FRAMES[styleName] ? styleName : pick(names);
+  const key = Object.hasOwn(MENU_FRAMES, styleName) ? styleName : pick(names);
   const f = MENU_FRAMES[key];
   const cats = catalog
     .map(([name, emoji, cmds]) => ({ name, emoji, cmds: cmds.filter(([c]) => isListed(c)) }))
@@ -87,10 +91,8 @@ export function buildMenu({ p, catalog, isListed, userName = '', startTime = Dat
   const total = cats.reduce((n, c) => n + c.cmds.length, 0);
 
   const out = [];
-  out.push('🎄🎅🏻☃️❄️🦌🔔✨🎁');
-  out.push(...ARBOL);
-  out.push(f.top);
-  out.push(`${f.mid} ${f.title}`);
+  const heading = [f.top, f.title, '*FRED CORE BOT*', ...f.art, f.bot].join('\n');
+  out.push(f.top, f.title, '*FRED CORE BOT*', ...f.art);
   out.push(`${f.mid} ${pick(FRASES)}`);
   out.push(`${f.mid} Hola${userName ? ` *${userName}*` : ''} 👋 · ${total} comandos · ⏱️ ${fmtUptime(Date.now() - startTime)}${isOwner ? ' · 👑 *OWNER*' : ''}`);
   out.push(`${f.mid} 🎄 ¡Feliz Navidad! Que tengas unas fiestas preciosas 🎅🏻`);
@@ -111,7 +113,7 @@ export function buildMenu({ p, catalog, isListed, userName = '', startTime = Dat
   out.push(`🎅🏻 *FELIZ NAVIDAD* 🎄 Que la pases bonito junto a los tuyos`);
   out.push(f.foot);
   out.push('⚡ *Atajos:* ' + [ ['claim','*claim*'], ['rw','*rw*'], ['p','*play*'], ['m','*menu*'] ].map(([s]) => `${p}${s}`).join(' · ') + ' (claim y rw también sin prefijo)');
-  return { text: out.join('\n'), style: key, styles: names };
+  return { text: out.join('\n'), heading, style: key, styles: names };
 }
 
 export function buildCategory({ p, name, emoji, cmds, isListed }) {

@@ -247,6 +247,7 @@ export const CATALOG = [
     ['subbot', 'Vincular otro número como subbot: .subbot 39333…'],
     ['code', 'Pedir código de vinculación para un subbot'],
     ['delsubbot', 'Borrar la sesión de un subbot'],
+    ['principal', 'Elegir un bot principal (solo Fred, por privado)'],
     ['bots', 'Ver el bot principal'],
     ['mybot', 'Ver con qué bot estás hablando'],
   ]],
@@ -277,7 +278,8 @@ export const HELP_EXAMPLES = {
   poll: 'Ejemplo: .poll ¿A dónde vamos? | Playa | Campo | Cine',
   hidetag: 'Ejemplo: .hidetag reunión a las 5 — menciona a todos sin que se vea la lista.',
   setprefix: 'Ejemplo: .setprefix !\nAgrega ! como prefijo extraademás de . y #. Quítalo reiniciando con la BD limpia o volviendo a poner .',
-  subbot: 'Ejemplo: .subbot 393331234567\nEl bot te dará un código de vinculación para ese número.',
+  subbot: 'Ejemplo: .subbot 393331234567 (por privado)\nEl bot te dará un código de vinculación para ese número.',
+  principal: 'Ejemplo: #principal 393331234567\nEnvíalo por privado desde el número de Fred a cualquier bot conectado. El número elegido debe estar vinculado y en línea. Escribe #principal sin número para ver cuál es el principal.',
 };
 
 export const DESCRIPTIONS = FIND_CMD;
