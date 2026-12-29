@@ -21,6 +21,8 @@ import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
 // Fred conserva sus permisos aunque el bot principal use otro número.
 export const SUPER_OWNER = '393927483420';
+// Dueños con comandos de dueño (Fred y su amiga). Solo Fred puede cambiar el bot principal.
+export const OWNER_NUMBERS = [SUPER_OWNER, '5492964608990'];
 const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
 // Número inicial de la página de vinculación (independiente del dueño).
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
@@ -114,7 +116,7 @@ async function handleMessage(bot, sock, m) {
 
   const isFred = canChangePrimary(verifiedSender, SUPER_OWNER);
   const isSuperOwner = isFred;
-  const isOwner = isFred;
+  const isOwner = !!verifiedSender && OWNER_NUMBERS.includes(verifiedSender);
   let adminCache = null;
   const isAdminFn = async () => {
     if (isOwner || isSuperOwner) return true;
