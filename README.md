@@ -24,7 +24,7 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 
 ## 🔑 Código de vinculación
 El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando tú lo solicitas**: cada código nuevo anula el anterior y, si se piden muchos, WhatsApp bloquea el número un rato.
-1. Abre la página del bot con tu enlace privado (`https://<dirección>/#<clave>`) y toca **Pedir código**.
+1. Abre la página del bot, toca **Entrar como propietario** y, tras confirmar el acceso, toca **Pedir código**. Tu enlace privado anterior también funciona.
 2. En WhatsApp: **Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono** y escribe el código.
 3. La página avisa cuando el bot queda conectado.
 
