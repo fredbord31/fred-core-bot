@@ -39,19 +39,9 @@ export const ownerCommands = {
     await ctx.saveDB(ctx.db); await text(ctx, `➖ +${n} ya no es VIP.`);
   },
   viplist: (ctx) => text(ctx, `⭐ *VIPs*\n${list(ctx.db, 'vips').map((n) => `• +${n}`).join('\n') || 'Ninguno'}`),
-  owneradd: async (ctx) => {
-    if (!ctx.isSuperOwner) return text(ctx, '⛔ Solo el super dueño.');
-    const n = num(ctx); if (!n) return text(ctx, 'Uso: *.owneradd @usuario*');
-    !list(ctx.db, 'owners').includes(n) && ctx.db.owners.push(n);
-    await ctx.saveDB(ctx.db); await text(ctx, `👑 +${n} ahora es dueño del bot.`);
-  },
-  ownerdel: async (ctx) => {
-    if (!ctx.isSuperOwner) return text(ctx, '⛔ Solo el super dueño.');
-    const n = num(ctx);
-    ctx.db.owners = list(ctx.db, 'owners').filter((x) => x !== n);
-    await ctx.saveDB(ctx.db); await text(ctx, `➖ +${n} ya no es dueño.`);
-  },
-  auditowner: (ctx) => text(ctx, `👑 *DUEÑOS*\n• +${ctx.ownerNum} (super)\n${list(ctx.db, 'owners').map((n) => `• +${n}`).join('\n')}\n\n🚫 Baneados: ${list(ctx.db, 'bannedUsers').length}\n⭐ VIPs: ${list(ctx.db, 'vips').length}`),
+  owneradd: (ctx) => text(ctx, 'Solo Fred es dueño del bot. No se pueden añadir otros dueños.'),
+  ownerdel: (ctx) => text(ctx, 'Solo Fred es dueño del bot. No hay otros dueños que quitar.'),
+  auditowner: (ctx) => text(ctx, `👑 *DUEÑO ÚNICO*\n• +${ctx.ownerNum}\n\n🚫 Baneados: ${list(ctx.db, 'bannedUsers').length}\n⭐ VIPs: ${list(ctx.db, 'vips').length}`),
   block: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.block número*');
@@ -108,6 +98,7 @@ export const ownerCommands = {
   },
   dbbackup: async (ctx) => {
     if (!(await needOwner(ctx))) return;
+    if (ctx.jid.endsWith('@g.us')) return text(ctx, 'Pide la copia por privado para no compartir datos del bot en el grupo.');
     await ctx.saveDB(ctx.db);
     await reply(ctx, { document: await fs.readFile(DB_PATH), mimetype: 'application/json', fileName: `db-${Date.now()}.json` });
   },

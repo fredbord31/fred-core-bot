@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { getJSON } from './media.js';
-import { canAdmin } from '../lib/h.js';
+import { canAdmin, updateGroupMember } from '../lib/h.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
@@ -185,16 +185,14 @@ export const utilCommands = {
     if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     const t = mentionedOrQuoted(ctx);
     if (!t) return text(ctx, 'Menciona o responde a alguien.');
-    await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'promote');
-    await text(ctx, '⬆️ Ascendido a admin.');
+    if (await updateGroupMember(ctx, t, 'promote')) await text(ctx, '⬆️ Ascendido a admin.');
   },
   demote: async (ctx) => {
     if (!(await needGroup(ctx))) return;
     if (!(await canAdmin(ctx))) return text(ctx, '⛔ Solo admins del grupo o el dueño.');
     const t = mentionedOrQuoted(ctx);
     if (!t) return text(ctx, 'Menciona o responde a alguien.');
-    await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'demote');
-    await text(ctx, '⬇️ Admin removido.');
+    if (await updateGroupMember(ctx, t, 'demote')) await text(ctx, '⬇️ Admin removido.');
   },
   listadmins: async (ctx) => {
     if (!(await needGroup(ctx))) return;

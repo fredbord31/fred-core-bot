@@ -1,4 +1,5 @@
 import { getJSON } from './media.js';
+import { fetchBuf } from '../lib/downloaders.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
@@ -113,7 +114,15 @@ export const nekosImage = async (cat) => {
 };
 for (const [cmd, cat] of Object.entries(NEKOS)) {
   animeCommands[cmd] = async (ctx) => {
-    const r = await nekosImage(cat);
-    await reply(ctx, { image: { url: r.url }, caption: `🌸 ${cmd}${r.artist_name ? `\n🎨 ${r.artist_name}` : ''}` });
+    let results;
+    try {
+      ({ results } = await getJSON(`https://nekos.best/api/v2/${cat}?amount=3`, {}, 10000));
+    } catch { return text(ctx, 'No pude contactar con el proveedor de imágenes de anime. Prueba en un momento.'); }
+    for (const { url, artist_name } of results || []) {
+      if (!/^https:\/\/nekos\.best\/api\/v2\//i.test(url)) continue;
+      const image = await fetchBuf(url, {}, 5000).catch(() => null);
+      if (image?.length) return reply(ctx, { image, caption: `🌸 ${cmd}${artist_name ? `\n🎨 ${artist_name}` : ''}` });
+    }
+    return text(ctx, 'Las imágenes de anime no están disponibles ahora. Prueba en un momento.');
   };
 }

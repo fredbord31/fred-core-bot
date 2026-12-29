@@ -25,7 +25,7 @@ test('los seis diseños incluyen todos los comandos y sobreviven a la codificaci
   }
 });
 
-test('envía la animación y el índice juntos, sin un segundo mensaje', async () => {
+test('envía la animación y el menú completo juntos, sin un segundo mensaje', async () => {
   const sent = [], video = Buffer.from('video de prueba');
   await sendAnimatedMenu({ sock: { sendMessage: async (_, content) => sent.push(content) }, jid: 'prueba' },
     { ...menu, styleName: 'navidad' }, async (_, caption) => ({ video, gifPlayback: true, caption }));

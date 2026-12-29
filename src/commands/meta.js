@@ -216,6 +216,11 @@ export const CATALOG = [
     ['unlockcmds', 'Desbloquear comandos para todos'],
     ['logsgroup', 'Estadísticas del grupo'],
   ]],
+  ['PERFIL', '👤', [
+    ['profile', 'Ver tu nivel, XP, estadísticas y estado civil'],
+    ['sethbirt', 'Guardar tu cumpleaños: #sethbirt DD/MM/AA'],
+    ['setprofilebanner', 'Elegir un banner de perfil: anime aleatorio o una foto'],
+  ]],
   ['DUEÑO', '👑', [
     ['yoowner', 'Ver tu acreditación como dueño del bot'],
     ['adminme', 'Hacerte admin del grupo donde estás'],
@@ -225,8 +230,6 @@ export const CATALOG = [
     ['vipadd', 'Agregar VIP'],
     ['vipdel', 'Quitar VIP'],
     ['viplist', 'Lista de VIPs'],
-    ['owneradd', 'Agregar otro dueño (solo super dueño)'],
-    ['ownerdel', 'Quitar un dueño (solo super dueño)'],
     ['auditowner', 'Ver dueños, baneados y VIPs'],
     ['block', 'Bloquear un número en WhatsApp'],
     ['unblock', 'Desbloquear un número'],

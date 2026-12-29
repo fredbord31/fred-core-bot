@@ -5,6 +5,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { learnParticipants, normNum } from './lid.js';
 
 const require = createRequire(import.meta.url);
 export const FFMPEG = require('@ffmpeg-installer/ffmpeg').path;
@@ -65,6 +66,34 @@ export async function needAdmin(ctx) {
   if (!isGroup(ctx)) { await text(ctx, '❌ Solo funciona en grupos.'); return false; }
   if (!(await canAdmin(ctx))) { await text(ctx, '⛔ Solo admins del grupo o el dueño.'); return false; }
   return true;
+}
+const matchesMember = (person, jid) => {
+  const n = normNum(jid);
+  return Boolean(n) && [person.id, person.lid, person.phoneNumber].some((id) => id && normNum(id) === n);
+};
+export async function botGroupMetadata(ctx) {
+  const meta = await ctx.sock.groupMetadata(ctx.jid).catch(() => null);
+  if (!meta) { await text(ctx, 'No pude comprobar los permisos del grupo. Intenta de nuevo.'); return null; }
+  learnParticipants(meta.participants);
+  const self = [ctx.sock.user?.id, ctx.sock.user?.lid];
+  if (!meta.participants.some((p) => p.admin && self.some((id) => matchesMember(p, id)))) {
+    await text(ctx, '⛔ Un administrador del grupo debe dar permisos de admin al bot para usar ese comando.');
+    return null;
+  }
+  return meta;
+}
+export async function updateGroupMember(ctx, jid, action) {
+  const meta = await botGroupMetadata(ctx);
+  if (!meta) return false;
+  const member = meta.participants.find((p) => matchesMember(p, jid));
+  if (!member) { await text(ctx, 'No encontré a esa persona en el grupo.'); return false; }
+  if (action === 'promote' && member.admin) return true;
+  let result;
+  try { result = await ctx.sock.groupParticipantsUpdate(ctx.jid, [member.id], action); }
+  catch (err) { console.warn('WhatsApp rechazó el cambio de grupo:', err.message); }
+  if (result?.length && result.every(({ status }) => String(status) === '200')) return true;
+  await text(ctx, 'WhatsApp no confirmó ese cambio. Comprueba los permisos y el rol de la persona en ese grupo.');
+  return false;
 }
 export async function needOwner(ctx) {
   if (!ctx.isOwner) { await text(ctx, '⛔ Solo el dueño del bot.'); return false; }

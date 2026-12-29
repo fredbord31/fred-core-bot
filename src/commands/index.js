@@ -10,6 +10,8 @@ import { economyCommands } from './economy.js';
 import { gameCommands } from './games.js';
 import { toolCommands } from './tools.js';
 import { SHORTCUTS } from './meta.js';
+import { profileCommands } from './profile.js';
+import { text } from '../lib/h.js';
 
 const ALIASES = {
   sticker: 's', sgif: 's', svideo: 's', saludo: 'wave',
@@ -21,14 +23,20 @@ const ALIASES = {
 
 export function createCommandRegistry() {
   // El orden importa: los últimos pisan a los primeros (economía reemplaza daily/bal de core)
-  const handlers = { ...coreCommands, ...utilCommands, ...mediaCommands, ...animeCommands, ...socialCommands, ...aiCommands, ...groupCommands, ...ownerCommands, ...economyCommands, ...gameCommands, ...toolCommands };
+  const handlers = { ...coreCommands, ...utilCommands, ...mediaCommands, ...animeCommands, ...socialCommands, ...aiCommands, ...groupCommands, ...ownerCommands, ...economyCommands, ...gameCommands, ...toolCommands, ...profileCommands };
+  const ownerOnly = new Set(Object.keys(ownerCommands).filter((cmd) => !['badge', 'mybot'].includes(cmd)));
   delete handlers.hidetag_; // placeholder
   for (const [alias, target] of Object.entries(ALIASES)) {
-    if (!handlers[alias] && handlers[target]) handlers[alias] = handlers[target];
+    if (!Object.hasOwn(handlers, alias) && Object.hasOwn(handlers, target)) {
+      handlers[alias] = handlers[target];
+      if (ownerOnly.has(target)) ownerOnly.add(alias);
+    }
   }
   return {
     has: (cmd) => Object.hasOwn(handlers, cmd),
     list: () => Object.keys(handlers),
-    run: (cmd, ctx) => handlers[cmd](ctx),
+    isOwnerOnly: (cmd) => ownerOnly.has(cmd),
+    run: (cmd, ctx) => ownerOnly.has(cmd) && !ctx.isOwner
+      ? text(ctx, '⛔ Solo el dueño del bot puede usar ese comando.') : handlers[cmd](ctx),
   };
 }

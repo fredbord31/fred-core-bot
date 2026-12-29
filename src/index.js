@@ -7,6 +7,8 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
+import { recordProfileUse } from './commands/profile.js';
+import { updateGroupMember } from './lib/h.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
 import { sendAnimatedMenu } from './lib/menu-banner.js';
@@ -19,7 +21,6 @@ import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
 // Fred conserva sus permisos aunque el bot principal use otro número.
 export const SUPER_OWNER = '393927483420';
-const OWNER_NUM = (process.env.OWNER_JID_NUMBER || SUPER_OWNER).replace(/\D/g, '');
 const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
 // Número inicial de la página de vinculación (independiente del dueño).
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
@@ -28,9 +29,8 @@ const LINK_KEY_SHA256 = process.env.LINK_KEY_SHA256 || '6000fba81345392a0229cfc7
 const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const db = await loadDB();
-for (const k of ['owners', 'vips', 'bannedUsers']) db[k] ??= [];
+for (const k of ['vips', 'bannedUsers']) db[k] ??= [];
 db.users ??= {}; db.groups ??= {};
-if (!db.owners.includes(SUPER_OWNER)) db.owners.push(SUPER_OWNER);
 const registry = createCommandRegistry();
 const startTime = Date.now();
 const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
@@ -113,8 +113,8 @@ async function handleMessage(bot, sock, m) {
   if (ctxInfo) await resolveLids(sock, [ctxInfo.participant, ...(ctxInfo.mentionedJid || [])]);
 
   const isFred = canChangePrimary(verifiedSender, SUPER_OWNER);
-  const isSuperOwner = !!verifiedSender && (isFred || verifiedSender === OWNER_NUM);
-  const isOwner = isSuperOwner || (!!verifiedSender && db.owners.includes(verifiedSender));
+  const isSuperOwner = isFred;
+  const isOwner = isFred;
   let adminCache = null;
   const isAdminFn = async () => {
     if (isOwner || isSuperOwner) return true;
@@ -159,6 +159,9 @@ async function handleMessage(bot, sock, m) {
     if ((g.modoadmin || g.lockcmds) && !isSuperOwner && !(await isAdminFn())) return;
   }
 
+  if ((['adminme', 'subbot', 'code', 'principal'].includes(cmd) || registry.isOwnerOnly(cmd)) && !isOwner) {
+    await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
+  }
   if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
@@ -192,14 +195,13 @@ async function handleMessage(bot, sock, m) {
       : `✅ +${phone} es el bot principal. El anterior queda como subbot sin perder su sesión.`);
     return;
   }
-  if (cmd === 'adminme' && isOwner && inGroup) {
-    const targetJid = `${verifiedSender}@s.whatsapp.net`;
-    await sock.groupParticipantsUpdate(jid, [targetJid], 'promote').catch(async () => {
-      const meta = await sock.groupMetadata(jid).catch(() => null);
-      const me = meta?.participants?.find((x) => normNum(x.phoneNumber || '') === num || normNum(x.id) === num);
-      if (me) await sock.groupParticipantsUpdate(jid, [me.id], 'promote');
-    });
-    await sock.sendMessage(jid, { text: '👑 Ya eres admin.' }, { quoted: m }); return;
+  if (cmd === 'adminme') {
+    if (!inGroup) { await sock.sendMessage(jid, { text: 'Usa #adminme dentro de un grupo.' }, { quoted: m }); return; }
+    const ctx = { sock, jid, msg: m };
+    if (await updateGroupMember(ctx, `${verifiedSender}@s.whatsapp.net`, 'promote')) {
+      await sock.sendMessage(jid, { text: '👑 Ya eres admin.' }, { quoted: m });
+    }
+    return;
   }
   if (cmd === 'subbot' || cmd === 'code') {
     const say = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
@@ -220,10 +222,13 @@ async function handleMessage(bot, sock, m) {
   if (!registry.has(cmd)) return;
 
   try {
-    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime, receivedAt, listBots, stopSubbot, botPhone: bot.phone, isPrimaryBot: bot === primaryRole.current() });
+    const ctx = { sock, jid, msg: m, args, quotedText, senderNum: num, verifiedSender, userName, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime, receivedAt, listBots, stopSubbot, botPhone: bot.phone, isPrimaryBot: bot === primaryRole.current() };
+    const progress = recordProfileUse(ctx).catch((e) => console.warn('No pude guardar el progreso:', e.message));
+    try { await registry.run(cmd, ctx); } finally { await progress; }
   } catch (e) {
     console.error(`Error en ${p}${cmd}:`, e?.message || e);
-    await sock.sendMessage(jid, { text: `❌ Falló *${p}${cmd}*: ${String(e?.message || 'error desconocido').slice(0, 200)}\nPrueba de nuevo o avisa al dueño con ${p}report.` }, { quoted: m });
+    const detail = inGroup && /forbidden|not.authorized|not.allowed/i.test(e?.message || '') ? 'WhatsApp rechazó la acción. Comprueba que el bot sea administrador del grupo y que WhatsApp permita hacer ese cambio.' : 'No se pudo completar la acción. Prueba de nuevo o avisa al dueño con ' + p + 'report.';
+    await sock.sendMessage(jid, { text: `❌ *${p}${cmd}*: ${detail}` }, { quoted: m });
   }
 }
 

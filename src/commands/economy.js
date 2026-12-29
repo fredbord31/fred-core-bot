@@ -142,10 +142,12 @@ export const economyCommands = {
   },
   marry: async (ctx) => {
     const t = target(ctx); if (!t) return text(ctx, 'Menciona a quien quieres proponer matrimonio.');
-    const me = user(ctx); const tn = ctx.normNum(t); const o = user(ctx, tn);
+    const tn = ctx.normNum(t);
+    if (!tn || tn === ctx.senderNum) return text(ctx, 'Menciona a otra persona del chat.');
+    const me = user(ctx); const o = user(ctx, tn);
     if (me.partner) return text(ctx, '💍 Ya estás casado/a.');
     if (o.partner) return text(ctx, '💔 Esa persona ya está casada.');
-    if (o.proposal === ctx.senderNum) { me.partner = tn; o.partner = ctx.senderNum; o.proposal = null; await save(ctx); return ctx.sock.sendMessage(ctx.jid, { text: `💒 ¡@${ctx.senderNum} y @${tn} se casaron!`, mentions: [`${ctx.senderNum}@s.whatsapp.net`, t] }); }
+    if (o.proposal === ctx.senderNum) { me.partner = tn; o.partner = ctx.senderNum; me.proposal = null; o.proposal = null; await save(ctx); return ctx.sock.sendMessage(ctx.jid, { text: `💒 ¡@${ctx.senderNum} y @${tn} se casaron!`, mentions: [`${ctx.senderNum}@s.whatsapp.net`, t] }); }
     me.proposal = tn; await save(ctx);
     await ctx.sock.sendMessage(ctx.jid, { text: `💍 @${ctx.senderNum} le propuso matrimonio a @${tn}.\nPara aceptar, @${tn} escribe *.marry* mencionándole.`, mentions: [`${ctx.senderNum}@s.whatsapp.net`, t] });
   },
