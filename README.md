@@ -15,7 +15,7 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 
 ## 📱 Menú 🎄 (¡FELIZ NAVIDAD!)
 - Escribe `.menu`, `#menu` (también `menu` / `menú` sin prefijo).
-- Sale un **banner animado** (video GIF) y el menú completo. Si el banner no se puede enviar, sale el menú en texto.
+- Sale el menú completo, con su encabezado decorado, en **un solo mensaje**.
 - **Decoración y frases de Navidad** 🎅🏻🎄☃️: árbol navideño, Santa, nieve, renos, luces y mensajes bonitos de Navidad que rotan en cada menú.
 - **Cada petición de `#menu` cambia de diseño** en ese chat: Navidad, Santa, nieve, renos, luces y muérdago, con encabezados y adornos distintos.
 - Cada comando lleva su explicación/ejemplo.

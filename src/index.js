@@ -8,7 +8,6 @@ import path from 'node:path';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
-import { sendAnimeClip } from './lib/h.js';
 import { buildMenu, buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
 import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
@@ -26,7 +25,6 @@ const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, 
 // Huella SHA-256 de la clave del enlace de vinculación (la clave en sí no está en el código).
 const LINK_KEY_SHA256 = process.env.LINK_KEY_SHA256 || '6000fba81345392a0229cfc7803dd850c3209860bd842cee3001d686307f26b6';
 const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
 const db = await loadDB();
 for (const k of ['owners', 'vips', 'bannedUsers']) db[k] ??= [];
@@ -37,7 +35,6 @@ const startTime = Date.now();
 const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
 const menuStyles = new Map(); // chat -> último diseño mostrado, compartido entre bots
 
-const CLIPS = ['dance','happy','wave','smile','smug','nod','highfive','blush','laugh','wink','think','thumbsup','shrug','kiss','cry'];
 const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help','yoowner','principal'].includes(c);
 
 function findCategory(q, p) {
@@ -57,29 +54,12 @@ async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   const styleName = q || nextMenuStyle(menuStyles.get(jid));
   menuStyles.set(jid, styleName);
   if (menuStyles.size > 2000) menuStyles.delete(menuStyles.keys().next().value);
-  const { text: menuText, heading } = buildMenu({
+  const { text } = buildMenu({
     p, catalog: CATALOG, isListed,
     userName: info.userName, startTime, isOwner: info.isSuperOwner,
     styleName,
   });
-  const separate = menuText.length > 900;
-  const caption = separate ? heading : menuText;
-  try {
-    if (db.customBanner) {
-      const isVid = /\.(mp4|gif|webm)$/i.test(db.customBanner.split('?')[0]);
-      await sock.sendMessage(jid, isVid
-        ? { video: { url: db.customBanner }, gifPlayback: true, caption }
-        : { image: { url: db.customBanner }, caption }, { quoted: m });
-    } else {
-      // 🎬 Banner ANIMADO: video con reproducción GIF + el menú como pie
-      await sendAnimeClip({ sock, jid, msg: m }, pickOne(CLIPS), caption, undefined, 1280);
-    }
-  } catch (e) {
-    console.error('Banner falló:', e.message);
-    await sock.sendMessage(jid, { text: menuText }, { quoted: m });
-    return;
-  }
-  if (separate) await sock.sendMessage(jid, { text: menuText }, { quoted: m });
+  await sock.sendMessage(jid, { text }, { quoted: m });
 }
 
 function helpFor(cmd, p) {

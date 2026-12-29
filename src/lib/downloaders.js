@@ -1,6 +1,7 @@
 // Descargas con yt-dlp. YouTube bloquea a menudo a los servidores ("confirm you're not a bot"):
 // para la música hay respaldo en SoundCloud; para los videos hace falta YTDLP_COOKIES.
-import { spawn } from 'node:child_process';
+import { spawn, execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,24 +27,52 @@ export async function fetchJSON(url, opts = {}, ms = 30000) {
 }
 
 // ---------- binario yt-dlp: se descarga solo y se renueva cada 3 días ----------
-const BIN = path.join(DATA_DIR, 'bin', 'yt-dlp');
+const BIN_DIR = path.join(DATA_DIR, 'bin');
 const BIN_MAX_AGE = 3 * 86400000;
+const exec = promisify(execFile);
 let binReady = null;
-async function prepareBin() {
-  if (process.env.YTDLP_BIN) return process.env.YTDLP_BIN;
-  const st = await fs.stat(BIN).catch(() => null);
-  if (st && Date.now() - st.mtimeMs < BIN_MAX_AGE) return BIN;
+const canRun = async (file) => {
   try {
-    const asset = process.arch === 'arm64' ? 'yt-dlp_linux_aarch64' : 'yt-dlp_linux';
-    const buf = await fetchBuf(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`, {}, 120000);
-    await fs.mkdir(path.dirname(BIN), { recursive: true });
-    await fs.writeFile(`${BIN}.tmp`, buf, { mode: 0o755 });
-    await fs.rename(`${BIN}.tmp`, BIN);
-  } catch (e) {
-    if (!st) throw new Error(`No pude preparar el descargador (${e.message}).`);
-    console.error('No pude actualizar yt-dlp:', e.message);
+    await exec(file, ['--version'], { timeout: 15000, maxBuffer: 65536 });
+    return true;
+  } catch { return false; }
+};
+async function prepareBin() {
+  if (process.env.YTDLP_BIN) {
+    if (!await canRun(process.env.YTDLP_BIN)) throw new Error('El descargador configurado no se puede ejecutar.');
+    return process.env.YTDLP_BIN;
   }
-  return BIN;
+  if (await canRun('yt-dlp')) return 'yt-dlp';
+  const suffix = process.arch === 'arm64' ? '_aarch64' : '';
+  const libc = process.report.getReport().header.glibcVersionRuntime;
+  const variants = libc ? ['linux', 'musllinux'] : ['musllinux', 'linux'];
+  await fs.mkdir(BIN_DIR, { recursive: true });
+  let stale;
+  for (const name of [`yt-dlp_${variants[0]}${suffix}`, `yt-dlp_${variants[1]}${suffix}`, 'yt-dlp']) {
+    const file = path.join(BIN_DIR, name);
+    const stat = await fs.stat(file).catch(() => null);
+    if (stat && await canRun(file)) {
+      if (Date.now() - stat.mtimeMs < BIN_MAX_AGE) return file;
+      stale ||= file;
+    }
+  }
+  const work = await fs.mkdtemp(path.join(BIN_DIR, 'install-'));
+  try {
+    for (const variant of variants) {
+      const asset = `yt-dlp_${variant}${suffix}`;
+      const tmp = path.join(work, asset);
+      try {
+        const buf = await fetchBuf(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/${asset}`, {}, 20000);
+        await fs.writeFile(tmp, buf, { mode: 0o755 });
+        if (!await canRun(tmp)) continue;
+        const file = path.join(BIN_DIR, asset);
+        await fs.rename(tmp, file);
+        return file;
+      } catch (e) { console.error(`Instalación de ${asset}:`, e.message); }
+    }
+    if (stale) return stale;
+    throw new Error('No pude preparar un descargador compatible con el servidor.');
+  } finally { await fs.rm(work, { recursive: true, force: true }).catch(() => {}); }
 }
 let binCheckedAt = 0;
 export function ytDlpBin() {
