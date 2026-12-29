@@ -1,4 +1,4 @@
-import { text, reply, target, needOwner, getBuffer, ctxInfo } from '../lib/h.js';
+import { text, reply, target, needOwner, getBuffer, ctxInfo, user } from '../lib/h.js';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import fs from 'node:fs/promises';
 import { DB_PATH } from '../db.js';
@@ -7,6 +7,13 @@ const num = (ctx, i = 0) => ctx.normNum(target(ctx) || ctx.args[i] || '');
 const list = (db, k) => (db[k] ??= []);
 
 export const ownerCommands = {
+  darme: async (ctx) => {
+    if (!(await needOwner(ctx))) return;
+    const n = Math.floor(Number(ctx.args.find((a) => /^\d+$/.test(a))));
+    if (!n || n < 1) return text(ctx, 'Uso: *#darme cantidad*');
+    const u = user(ctx); u.coins += n; await ctx.saveDB(ctx.db);
+    await text(ctx, `💰 +${n} monedas. Cartera: *${u.coins}*`);
+  },
   maintenance: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     ctx.db.maintenance = !ctx.db.maintenance;
