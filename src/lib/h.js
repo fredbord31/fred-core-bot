@@ -93,11 +93,15 @@ export const gifToMp4 = (gif, width) => withTmp(gif, 'gif', async (f) => {
   try { return await fs.readFile(o); } finally { fs.unlink(o).catch(() => {}); }
 });
 
-export async function sendAnimeClip(ctx, category, caption, mentions, width) {
+export async function buildAnimeClip(category, caption, mentions, width) {
   const d = await getJSON(`https://nekos.best/api/v2/${category}`);
   const r = d.results[0];
   const mp4 = await gifToMp4(await getBuffer(r.url), width);
-  return ctx.sock.sendMessage(ctx.jid, { video: mp4, gifPlayback: true, caption: `${caption}${r.anime_name ? `\n🎞️ ${r.anime_name}` : ''}`, mentions }, { quoted: ctx.msg });
+  return { video: mp4, gifPlayback: true, caption: `${caption}${r.anime_name ? `\n🎞️ ${r.anime_name}` : ''}`, mentions };
+}
+
+export async function sendAnimeClip(ctx, category, caption, mentions, width) {
+  return ctx.sock.sendMessage(ctx.jid, await buildAnimeClip(category, caption, mentions, width), { quoted: ctx.msg });
 }
 
 export async function mediaOf(ctx) {

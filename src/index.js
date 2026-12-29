@@ -9,6 +9,7 @@ import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { buildMenu, buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
+import { sendAnimatedMenu } from './lib/menu-banner.js';
 import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
 import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
@@ -46,20 +47,20 @@ function findCategory(q, p) {
 
 async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   const q = strip(args[0] || '');
-  if (q && !Object.hasOwn(MENU_FRAMES, q)) {
+  if (q && q !== 'completo' && !Object.hasOwn(MENU_FRAMES, q)) {
     const t = findCategory(q, p);
     await sock.sendMessage(jid, { text: t || `❌ No hay categoría *${q}*.\nCategorías: ${CATALOG.map(([n]) => n.toLowerCase()).join(' · ')}\nUsa *${p}menu* para el menú completo.` }, { quoted: m });
     return;
   }
-  const styleName = q || nextMenuStyle(menuStyles.get(jid));
+  const styleName = Object.hasOwn(MENU_FRAMES, q) ? q : nextMenuStyle(menuStyles.get(jid));
   menuStyles.set(jid, styleName);
   if (menuStyles.size > 2000) menuStyles.delete(menuStyles.keys().next().value);
-  const { text } = buildMenu({
-    p, catalog: CATALOG, isListed,
-    userName: info.userName, startTime, isOwner: info.isSuperOwner,
-    styleName,
-  });
-  await sock.sendMessage(jid, { text }, { quoted: m });
+  const menu = { p, catalog: CATALOG, isListed, userName: info.userName, startTime, isOwner: info.isSuperOwner, styleName };
+  if (q === 'completo') {
+    await sock.sendMessage(jid, { text: buildMenu(menu).text }, { quoted: m });
+    return;
+  }
+  await sendAnimatedMenu({ sock, jid, msg: m }, menu);
 }
 
 function helpFor(cmd, p) {
