@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { getJSON } from './media.js';
-import { canAdmin, updateGroupMember } from '../lib/h.js';
+import { canAdmin, updateGroupMember, ffmpeg } from '../lib/h.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
@@ -104,7 +104,13 @@ export const utilCommands = {
   tts: async (ctx) => {
     const t = ctx.args.join(' ');
     if (!t) return text(ctx, 'Uso: *.tts texto*');
-    await reply(ctx, { audio: { url: `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(t.slice(0, 200))}&tl=es&client=tw-ob` }, mimetype: 'audio/mpeg', ptt: true });
+    const src = await fetch(`https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(t.slice(0, 200))}&tl=es&client=tw-ob`, { headers: { 'User-Agent': 'Mozilla/5.0' } });
+    if (!src.ok) return text(ctx, 'No pude generar el audio. Inténtalo otra vez.');
+    const mp3 = Buffer.from(await src.arrayBuffer());
+    // WhatsApp solo reproduce notas de voz en Opus dentro de OGG; el MP3 directo no se abre.
+    const ogg = await ffmpeg(['-i', 'pipe:0', '-vn', '-c:a', 'libopus', '-b:a', '32k', '-ac', '1', '-f', 'ogg', 'pipe:1'], mp3).catch(() => null);
+    if (!ogg?.length) return text(ctx, 'No pude preparar el audio. Inténtalo otra vez.');
+    await reply(ctx, { audio: ogg, mimetype: 'audio/ogg; codecs=opus', ptt: true });
   },
   password: (ctx) => {
     const len = Math.min(Math.max(Number(ctx.args[0]) || 16, 8), 64);
