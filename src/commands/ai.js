@@ -11,13 +11,37 @@ async function ask(system, prompt, history = []) {
     if (!r.ok) throw new Error(`IA no disponible (HTTP ${r.status})`);
     return (await r.json()).choices?.[0]?.message?.content?.trim() || 'Sin respuesta.';
   }
-  // Sin clave: Pollinations gratis (límite: 1 respuesta cada ~45s por red)
-  const ctxText = history.length ? `Conversación previa:\n${history.map((h) => `${h.role === 'user' ? 'Usuario' : 'Asistente'}: ${h.content}`).join('\n').slice(-1200)}\n\n` : '';
-  const full = `[Instrucciones: ${system}]\n${ctxText}${prompt}`.slice(0, 3000);
-  const r = await fetch(`https://text.pollinations.ai/${encodeURIComponent(full)}`, { headers: { 'User-Agent': 'FredCoreBot/2.0' }, signal: AbortSignal.timeout(45000) });
-  if (r.status === 402 || r.status === 429) throw new Error('La IA gratuita está ocupada (límite: 1 respuesta cada 45s). Intenta de nuevo en un momento.');
-  if (!r.ok) throw new Error(`IA no disponible (HTTP ${r.status})`);
-  return (await r.text()).trim() || 'Sin respuesta.';
+  return askFree([{ role: 'system', content: system }, ...history, { role: 'user', content: prompt }]);
+}
+
+// Sin clave: Pollinations gratis admite 1 respuesta cada ~45 s por red, así que las preguntas van en fila.
+const FREE_URL = 'https://text.pollinations.ai/';
+const MAX_QUEUE = 4;
+let queue = Promise.resolve();
+let queued = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function askFree(messages) {
+  if (queued >= MAX_QUEUE) return Promise.reject(new Error('La IA gratuita tiene mucha cola. Prueba en un par de minutos.'));
+  queued += 1;
+  const run = queue.then(() => requestFree(messages)).finally(() => { queued -= 1; });
+  queue = run.catch(() => {});
+  return run;
+}
+async function requestFree(messages) {
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const r = await fetch(FREE_URL, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'User-Agent': 'FredCoreBot/3.0' },
+      body: JSON.stringify({ messages }),
+      signal: AbortSignal.timeout(45000),
+    });
+    const body = (await r.text()).trim();
+    if (r.ok) return body || 'Sin respuesta.';
+    if (r.status !== 402 && r.status !== 429) throw new Error(`IA no disponible (HTTP ${r.status})`);
+    const wait = Number(body.match(/wait (\d+) second/i)?.[1]) || 45;
+    await sleep(Math.min(wait, 60) * 1000 + 1500);
+  }
+  throw new Error('La IA gratuita está ocupada. Intenta de nuevo en un momento.');
 }
 const BASE = 'Eres el asistente de un bot de WhatsApp. Responde en el idioma del usuario, de forma clara y breve (máximo 1500 caracteres).';
 const memory = new Map();

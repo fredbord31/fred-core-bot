@@ -16,22 +16,19 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 - `.help <comando>` → explicación con ejemplo de uso.
 
 ## 🔑 Código de vinculación
-El código **no se puede dar de antemano**: lo genera WhatsApp cuando el bot arranca sin sesión.
-1. Arranca el bot (`npm start` o despliega en Fly). En los logs verás, en grande:
-   ```
-   ╔══════════════════════════════════════╗
-   ║  🔑 CÓDIGO DE VINCULACIÓN WHATSAPP  ║
-   ║        +393927483420          ║
-   ║           XXXX-XXXX                     ║
-   ╚══════════════════════════════════════╝
-   ```
-2. En tu WhatsApp (+39 392 748 3420): **Dispositivos enlazados → Enlazar con número de teléfono** y escribe el código.
-3. Si caduca (el QR dura ~20 s), el bot pide uno nuevo solo y lo vuelve a mostrar en los logs.
+El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando tú lo solicitas**: cada código nuevo anula el anterior y, si se piden muchos, WhatsApp bloquea el número un rato.
+1. Abre la página del bot con tu enlace privado (`https://<dirección>/#<clave>`) y toca **Pedir código**.
+2. En WhatsApp: **Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono** y escribe el código.
+3. La página avisa cuando el bot queda conectado.
+
+La clave no está en el código, solo su huella SHA-256. Para usar otra: `LINK_KEY_SHA256=$(printf %s "tu-clave-larga" | sha256sum | cut -d' ' -f1)`.
+
+⚠️ Ten **una sola copia** del bot encendida por número.
 
 ## 🔆 Siempre encendido (24/7)
-- En el código: si se cae la conexión, el bot **se reconecta solo** cada 3 s.
-- En Fly (`fly.toml`): `auto_stop_machines = 'off'` y `min_machines_running = 1` → la máquina **nunca se duerme ni se apaga**. Ya no hace falta tocar nada para que despierte.
-- OJO: si la sesión se cierra (**loggedOut**), WhatsApp exige vincular otra vez (borra `auth_main`, arranca y usa el código nuevo). No borres la carpeta `auth_main` ni el volumen entre reinicios o perderás la sesión.
+- Si se cae la conexión, el bot se reconecta solo.
+- La sesión, los subbots y la base de datos se guardan en `data/`. Esa carpeta debe conservarse entre reinicios (en Fly o Railway hace falta un volumen) y **nunca debe subirse a GitHub**: contiene el acceso a tu WhatsApp.
+- Si cierras la sesión desde el teléfono, pide otro código en la página.
 
 ## 🎧 Descargas (con fuentes de respaldo automáticas)
 | Comando | Qué hace |
@@ -48,23 +45,24 @@ El código **no se puede dar de antemano**: lo genera WhatsApp cuando el bot arr
 | `.lyrics artista - canción` | Letra |
 | `.cover <canción>` | Portada del álbum |
 
-Orden de descarga: **yt-dlp → Piped → Invidious → ytdl-core**, así si una fuente falla prueba la siguiente.
+Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
 
 ## ▶️ Ejecutar
 ```bash
 npm install
 npm start
 ```
-- Sin `PAIRING_PHONE`: escanea el QR de la consola.
-- Con `PAIRING_PHONE=393927483420`: te da un código de vinculación de 8 dígitos para ese número.
-- Para que `.play`/descargas sean fiables instala yt-dlp (`pip install yt-dlp` o el binario en el PATH). El Dockerfile ya lo incluye.
+- Página de vinculación en el puerto `PORT` (3000 por defecto).
+- Pruebas: `npm test`.
 - IA: pon `GROQ_API_KEY` para respuestas rápidas; sin clave usa IA gratuita (con límite).
 
 ## ⚙️ Variables (ver env.example)
-`BOT_PREFIX`, `OWNER_JID_NUMBER`, `PAIRING_PHONE`, `GROQ_API_KEY`, `COBALT_API`, `YTDLP_BIN`, `AUTH_DIR`
+`BOT_PREFIX`, `OWNER_JID_NUMBER`, `PAIRING_PHONE`, `GROQ_API_KEY`, `YTDLP_BIN`, `YTDLP_COOKIES`, `DATA_DIR`, `AUTH_DIR`, `LINK_KEY_SHA256`, `PORT`
 
 ## 📂 Estructura
 - `src/index.js` — conexión, prefijos, menú, detección de owner, subbots
+- `src/web.js` — página de vinculación
+- `src/lib/pairing.js` — petición del código
 - `src/lib/menu.js` — diseños del menú
 - `src/lib/downloaders.js` — motor de descargas con respaldos
 - `src/commands/` — comandos por categoría (`meta.js` = catálogo del menú)

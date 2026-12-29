@@ -6,7 +6,6 @@ export { getJSONLocal as getJSON };
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
 const fmtTime = (s) => { s = Math.round(Number(s) || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
-const MAX_SECONDS = 15 * 60;
 
 async function artistInfo(query, strict = false) {
   try {
@@ -25,9 +24,6 @@ async function play(ctx) {
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
   await text(ctx, `🔎 Buscando *${q}*…\n_Descargando audio (puede tardar unos segundos)_`);
   const dl = await downloadYouTubeAudio(q);
-  if (dl.duration && Number(dl.duration) > MAX_SECONDS) {
-    return text(ctx, `⏱️ Ese audio dura ${fmtTime(dl.duration)} y el máximo es ${MAX_SECONDS / 60} min. Prueba con otra canción.`);
-  }
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
   const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null) || await artistInfo(clean);
@@ -44,7 +40,7 @@ async function play(ctx) {
   const thumb = meta?.cover || dl.thumb;
   if (thumb) { try { await reply(ctx, { image: { url: thumb }, caption }); } catch { await text(ctx, caption); } }
   else await text(ctx, caption);
-  await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.mp3`.slice(0, 80) });
+  await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
 }
 
 async function ytVideo(ctx) {
@@ -64,9 +60,10 @@ const dlCmd = (name, icon, fn, usage) => async (ctx) => {
     return reply(ctx, { document: r.buffer, mimetype: 'application/octet-stream', fileName: r.filename || 'archivo' });
   }
   if (name === 'spotifydl') {
-    await reply(ctx, { audio: r.buffer, mimetype: 'audio/mp4', fileName: `${r.title || 'cancion'}.mp3`.slice(0, 80) });
+    await reply(ctx, { audio: r.buffer, mimetype: 'audio/mp4', fileName: `${r.title || 'cancion'}.m4a`.slice(0, 80) });
     return text(ctx, `🎧 ${r.title || 'Canción de Spotify'}${r.author ? ` — ${r.author}` : ''}`);
   }
+  if (r.image) return reply(ctx, { image: r.buffer, caption: `${icon} Listo` });
   await reply(ctx, { video: r.buffer, mimetype: 'video/mp4', caption: `${icon} ${r.title || 'Listo'}`.slice(0, 200) });
 };
 

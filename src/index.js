@@ -1,15 +1,20 @@
 import makeWASocket, {
   useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
-  Browsers, downloadMediaMessage, makeCacheableSignalKeyStore, jidNormalizedUser,
+  Browsers, downloadMediaMessage, makeCacheableSignalKeyStore,
 } from '@whiskeysockets/baileys';
 import pino from 'pino';
 import fs from 'node:fs/promises';
+import path from 'node:path';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { sendAnimeClip } from './lib/h.js';
 import { buildMenu, buildCategory, MENU_FRAMES } from './lib/menu.js';
-import { startPairingLoop } from './lib/pairing.js';
+import { createPairing, PairingError } from './lib/pairing.js';
+import { learnLid, learnParticipants, normNum, resolveLids } from './lib/lid.js';
+import { ytDlpBin } from './lib/downloaders.js';
+import { startWeb } from './web.js';
+import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
 // 👑 Super owner acreditado: +39 392 748 3420 (siempre dueño principal, aunque no esté en la BD)
 export const SUPER_OWNER = '393927483420';
@@ -18,7 +23,8 @@ const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
 // 🔑 SOLO código de vinculación (sin QR): el bot principal siempre se vincula con
 // el número del super owner, aunque en Fly no pongas la variable PAIRING_PHONE.
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
-const normNum = (j = '') => String(j || '').replace(/@.+$/, '').replace(/:\d+$/, '').replace(/\D/g, '');
+// Huella SHA-256 de la clave del enlace de vinculación (la clave en sí no está en el código).
+const LINK_KEY_SHA256 = process.env.LINK_KEY_SHA256 || '6000fba81345392a0229cfc7803dd850c3209860bd842cee3001d686307f26b6';
 const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const pickOne = (a) => a[Math.floor(Math.random() * a.length)];
 
@@ -31,7 +37,7 @@ const startTime = Date.now();
 const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
 const menuCount = new Map(); // jid -> veces que pidió el menú (para rotar diseño)
 
-const CLIPS = ['dance','happy','wave','smile','smug','nod','highfive','blush','laugh','wink',' IT','shy','point','kiss','cry'];
+const CLIPS = ['dance','happy','wave','smile','smug','nod','highfive','blush','laugh','wink','think','thumbsup','shrug','kiss','cry'];
 const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help'].includes(c);
 
 function findCategory(q, p) {
@@ -51,7 +57,6 @@ async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   const n = (menuCount.get(jid) || 0) + 1;
   menuCount.set(jid, n);
   const styleNames = Object.keys(MENU_FRAMES);
-  const styleName = MENU_FRAMES[q] ? q : styleNames[(n - 1) % styleNames.length] === q ? undefined : undefined;
   const { text: caption } = buildMenu({
     p, catalog: CATALOG, isListed,
     userName: info.userName, startTime, isOwner: info.isSuperOwner,
@@ -102,22 +107,8 @@ async function enforce(sock, m, jid, num, body, isAdminFn, isSuperFn) {
   return false;
 }
 
-// Resuelve el número real de un participante aunque WhatsApp lo mande con ID oculto (@lid)
-async function resolveNum(sock, jid, candidateJid, rawNum) {
-  if (rawNum === SUPER_OWNER) return rawNum;
-  if (candidateJid && !candidateJid.endsWith('@lid')) return rawNum;
-  try {
-    const meta = await sock.groupMetadata(jid).catch(() => null);
-    const me = meta?.participants?.find((p) => normNum(p.phoneNumber || '') === SUPER_OWNER || normNum(p.id) === SUPER_OWNER);
-    if (me && (normNum(me.id) === rawNum || normNum(me.phoneNumber || '') === rawNum)) return SUPER_OWNER;
-    const hit = meta?.participants?.find((p) => normNum(p.id) === rawNum || normNum(p.phoneNumber || '') === rawNum);
-    if (hit?.phoneNumber) return normNum(hit.phoneNumber);
-  } catch {}
-  try { const clean = jidNormalizedUser(candidateJid); const n = normNum(clean); if (n && !candidateJid.endsWith('@lid')) return n; } catch {}
-  return rawNum;
-}
-
-async function handleMessage(sock, m) {
+async function handleMessage(bot, sock, m) {
+  const receivedAt = Date.now();
   if (!m?.message) return;
   const jid = m.key.remoteJid;
   if (!jid || jid === 'status@broadcast') return;
@@ -125,17 +116,19 @@ async function handleMessage(sock, m) {
   // Baileys 7: si WhatsApp manda un ID oculto (@lid), participantAlt/remoteJidAlt trae el número real
   const rawParticipant = (inGroup ? (m.key.participantAlt || m.key.participant) : (m.key.remoteJidAlt || jid)) || jid;
   const fromMe = !!m.key.fromMe;
-  let num = fromMe ? SUPER_OWNER_BASE(sock) : normNum(rawParticipant);
-  if (!fromMe && (rawParticipant.endsWith('@lid') || num.length < 7)) {
-    num = await resolveNum(sock, jid, rawParticipant, num);
-  }
-  if (fromMe) num = SUPER_OWNER; // mensajes enviados desde el número del bot/dueno
+  learnLid(m.key.participant, m.key.participantAlt);
+  learnLid(jid, m.key.remoteJidAlt);
+  if (inGroup) await groupMeta(sock, jid).catch(() => null); // aprende los números de los IDs ocultos
+  await resolveLids(sock, [rawParticipant]);
+  // Lo escrito desde el número vinculado es del dueño SOLO en el bot principal; en un subbot es de su usuario.
+  const num = fromMe ? (bot.main ? SUPER_OWNER : normNum(sock.user?.id)) : normNum(rawParticipant);
   const msg = m.message.ephemeralMessage?.message || m.message.viewOnceMessage?.message || m.message.viewOnceMessageV2?.message || m.message;
   m.message = msg;
   const body = msg.conversation || msg.extendedTextMessage?.text || msg.imageMessage?.caption || msg.videoMessage?.caption || '';
   const ctxInfo = Object.values(msg).find((v) => v && typeof v === 'object' && v.contextInfo)?.contextInfo;
   const quotedText = ctxInfo?.quotedMessage?.conversation || ctxInfo?.quotedMessage?.extendedTextMessage?.text || '';
   const userName = m.pushName || '';
+  if (ctxInfo) await resolveLids(sock, [ctxInfo.participant, ...(ctxInfo.mentionedJid || [])]);
 
   const isSuperOwner = num === SUPER_OWNER || num === OWNER_NUM;
   const isOwner = isSuperOwner || db.owners.includes(num);
@@ -208,94 +201,137 @@ async function handleMessage(sock, m) {
     });
     await sock.sendMessage(jid, { text: '👑 Ya eres admin.' }, { quoted: m }); return;
   }
-  if ((cmd === 'subbot' || cmd === 'code') && isOwner) {
-    if (!args[0]) { await sock.sendMessage(jid, { text: 'Uso: *.subbot número* (con código de país)' }, { quoted: m }); return; }
-    const phone = normNum(args[0]);
-    const isMe = phone === SUPER_OWNER;
-    startBot(isMe ? './auth_main' : `./auth_subbots/${phone}`, { type: isMe ? 'MAIN_OWNER' : 'SUBBOT', phone });
-    await sock.sendMessage(jid, { text: isMe ? '👑 Vinculando MAIN_OWNER...' : `🔌 Vinculando subbot +${phone}... el código saldrá en los logs del servicio.` }, { quoted: m }); return;
+  if (cmd === 'subbot' || cmd === 'code') {
+    const say = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
+    if (!isOwner) { await say('⛔ Solo el dueño del bot.'); return; }
+    const phone = normNum(args[0] || '');
+    if (phone.length < 8) { await say(`Uso: *${p}subbot número* (con código de país)`); return; }
+    if (phone === mainBot.phone) { await say('👑 Ese número es el del bot principal.'); return; }
+    const sub = getSubbot(phone);
+    if (sub.linked) { await say(`✅ +${phone} ya está vinculado como subbot.`); return; }
+    await say(`🔌 Pidiendo código para +${phone}…`);
+    try {
+      const { code } = await requestCode(sub);
+      await say(`🔑 Código para +${phone}: *${code}*\n\nEn ese teléfono: WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.\nVale unos 2 minutos y medio.`);
+    } catch (e) { await say(`❌ ${e.message}`); }
+    return;
   }
   if (!registry.has(cmd)) return;
 
   try {
-    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime });
+    await registry.run(cmd, { sock, jid, msg: m, args, quotedText, senderNum: num, ownerNum: SUPER_OWNER, isOwner, isSuperOwner, normNum, db, saveDB, startTime, receivedAt, listBots, stopSubbot });
   } catch (e) {
     console.error(`Error en ${p}${cmd}:`, e?.message || e);
     await sock.sendMessage(jid, { text: `❌ Falló *${p}${cmd}*: ${String(e?.message || 'error desconocido').slice(0, 200)}\nPrueba de nuevo o avisa al dueño con ${p}report.` }, { quoted: m });
   }
 }
 
-function SUPER_OWNER_BASE(sock) {
-  // Si el mensaje viene "fromMe", fue enviado desde el número vinculado (el del dueño)
-  try { const n = normNum(sock.user?.id || ''); return n || SUPER_OWNER; } catch { return SUPER_OWNER; }
+// ---------- conexiones con WhatsApp ----------
+const silent = pino({ level: 'silent' });
+const GROUP_TTL = 5 * 60000;
+const groupCache = new Map(); // jid -> { meta, at }
+async function groupMeta(sock, jid) {
+  const hit = groupCache.get(jid);
+  if (hit && Date.now() - hit.at < GROUP_TTL) return hit.meta;
+  const meta = await sock.groupMetadata(jid);
+  learnParticipants(meta?.participants);
+  groupCache.set(jid, { meta, at: Date.now() });
+  return meta;
 }
 
-async function startBot(dir, opts = {}) {
-  const isSub = opts.type === 'SUBBOT';
-  const authPath = process.env.AUTH_DIR ? `${process.env.AUTH_DIR}/${dir.replace(/^\.\//, '')}` : dir;
-  const { state, saveCreds } = await useMultiFileAuthState(authPath);
+const newBot = (dir, phone, main) => ({ dir, phone, main, sock: null, ready: null, status: 'idle', linked: false, retries: 0, stopped: false, pairing: createPairing() });
+const mainBot = newBot(MAIN_AUTH, PAIRING_PHONE, true);
+const subbots = new Map(); // número -> bot
+const getSubbot = (phone) => {
+  if (!subbots.has(phone)) subbots.set(phone, newBot(subbotAuth(phone), phone, false));
+  return subbots.get(phone);
+};
+const listBots = () => [mainBot, ...subbots.values()].filter((b) => b.status === 'online').map((b) => ({ number: normNum(b.sock.user?.id), main: b.main }));
+async function stopSubbot(phone) {
+  const bot = subbots.get(phone);
+  if (!bot) return;
+  bot.stopped = true;
+  subbots.delete(phone);
+  await bot.sock?.logout().catch(() => {});
+}
+
+const withTimeout = (promise, ms, message) => {
+  let t;
+  return Promise.race([promise, new Promise((_, rej) => { t = setTimeout(() => rej(new PairingError(message)), ms); })]).finally(() => clearTimeout(t));
+};
+
+// Pide un código. Sin vincular, el bot no mantiene conexión: se abre aquí, solo cuando hace falta.
+function requestCode(bot) {
+  if (bot.linked) return Promise.reject(new PairingError('Este número ya está vinculado.'));
+  return bot.pairing.request(async () => {
+    if (!bot.sock) await openSocket(bot);
+    await withTimeout(bot.ready, 30000, 'WhatsApp no respondió a tiempo. Vuelve a intentarlo.');
+    return bot.sock.requestPairingCode(bot.phone);
+  });
+}
+
+function reconnect(bot) {
+  const wait = Math.min(60000, 3000 * 2 ** bot.retries);
+  bot.retries += 1;
+  setTimeout(() => {
+    if (bot.stopped || bot.sock) return;
+    openSocket(bot).catch((e) => { console.error(`No pude conectar +${bot.phone}:`, e.message); reconnect(bot); });
+  }, wait);
+}
+
+async function openSocket(bot) {
+  const { state, saveCreds } = await useMultiFileAuthState(bot.dir);
+  const isLinked = () => !!(state.creds.registered || state.creds.account);
+  bot.linked = isLinked();
+  bot.status = 'connecting';
   const { version } = await fetchLatestBaileysVersion();
   const sock = makeWASocket({
-    version, auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, pino({ level: 'silent' })) },
-    logger: pino({ level: 'silent' }), browser: Browsers.macOS('Chrome'),
-    markOnlineOnConnect: true,
-    qrTimeout: 60000, // más tiempo por ciclo: el código dura más antes de caducar
+    version, auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, silent) },
+    logger: silent, browser: Browsers.macOS('Chrome'), markOnlineOnConnect: true, qrTimeout: 60000,
+    cachedGroupMetadata: async (jid) => { const c = groupCache.get(jid); return c && Date.now() - c.at < GROUP_TTL ? c.meta : undefined; },
   });
-  sock.ev.on('creds.update', saveCreds);
-
-  // 🔑 SOLO código de vinculación (8 letras), NUNCA QR.
-  // El número es siempre el del super owner, aunque falte la variable en Fly.
-  // Sale un código al instante y uno NUEVO cada 60 s hasta que se vincule.
-  // Cada código nuevo anula el anterior: vale siempre el ÚLTIMO que aparezca.
-  if (!opts.phone) opts.phone = PAIRING_PHONE;
-  const yaVinculado = () => !!(state.creds.registered || state.creds.account);
-  console.log(`🔑 Vinculación por CODIGO para +${opts.phone} | registrado=${yaVinculado()} (sin QR)`);
-  let pairing = null; // bucle de códigos de ESTA conexión
-  let closed = false; // este socket ya se cerró: no pedirle más códigos
+  bot.sock = sock;
+  let markReady; let failReady;
+  bot.ready = new Promise((res, rej) => { markReady = res; failReady = rej; });
+  bot.ready.catch(() => {});
+  sock.ev.on('creds.update', async () => {
+    try { await saveCreds(); bot.linked = isLinked(); } catch (e) { console.error('No pude guardar la sesión:', e.message); }
+  });
   sock.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
-    // WhatsApp solo acepta pedir el código cuando el socket ya emitió el primer QR.
-    if (qr && !pairing && !closed && !yaVinculado()) {
-      pairing = startPairingLoop({
-        phone: opts.phone, intervalMs: 60000, isLinked: yaVinculado,
-        requestCode: (ph) => sock.requestPairingCode(ph),
-      });
-    }
+    if (bot.sock !== sock) return;
+    if (qr) markReady(); // WhatsApp ya acepta pedir el código
     if (connection === 'open') {
-      pairing?.stop();
-      const myNum = normNum(sock.user?.id || '');
-      console.log(`✅ ONLINE: ${isSub ? 'SUBBOT' : 'MAIN_OWNER'} +${myNum}${myNum === SUPER_OWNER ? ' 👑 SUPER OWNER' : ''}`);
+      bot.status = 'online'; bot.linked = true; bot.retries = 0; bot.pairing.clear();
+      console.log(`✅ ONLINE: ${bot.main ? 'BOT PRINCIPAL' : 'SUBBOT'} +${normNum(sock.user?.id)}`);
     }
-    // 🔄 Reconexión automática: el bot se queda prendido aunque se caiga la conexión.
-    // OJO: si la sesión se cerró (loggedOut), hay que vincular otra vez (QR/código).
-    if (connection === 'close') {
-      closed = true;
-      pairing?.stop();
-      const code = lastDisconnect?.error?.output?.statusCode;
-      const motivo = lastDisconnect?.error?.message || 'sin motivo';
-      if (!state.creds.registered && !state.creds.account) {
-        // Aún sin vincular (código caducado o vinculación fallida): borramos la sesión
-        // a medias y empezamos de cero con un código nuevo. Si no, WhatsApp da loggedOut.
-        console.log(`⚠️ Sin vincular (codigo ${code}: ${motivo}). Sesión nueva y código nuevo en 3s…`);
-        await fs.rm(authPath, { recursive: true, force: true }).catch(() => {});
-        setTimeout(() => startBot(dir, opts), 3000);
-      } else if (code !== DisconnectReason.loggedOut) {
-        console.log(`⚠️ Conexión cerrada (codigo ${code}: ${motivo}), reconectando en 3s…`);
-        setTimeout(() => startBot(dir, opts), 3000);
-      } else {
-        console.log('⛔ Sesión cerrada (loggedOut) desde el teléfono. Borro la sesión y genero un código nuevo en 3s…');
-        await fs.rm(authPath, { recursive: true, force: true }).catch(() => {});
-        setTimeout(() => startBot(dir, opts), 3000);
-      }
+    if (connection !== 'close') return;
+    const code = lastDisconnect?.error?.output?.statusCode;
+    const reason = lastDisconnect?.error?.message || 'sin motivo';
+    failReady(new PairingError(`WhatsApp cerró la conexión (${reason}).`));
+    bot.sock = null; bot.ready = null; bot.pairing.clear();
+    bot.linked = isLinked();
+    if (bot.stopped) return;
+    if (bot.linked && code !== DisconnectReason.loggedOut) {
+      bot.status = 'connecting';
+      console.log(`⚠️ +${bot.phone}: conexión cerrada (${code}: ${reason}). Reconectando…`);
+      reconnect(bot);
+      return;
     }
+    // Sin vincular o sesión cerrada desde el teléfono: se limpia y se espera a que el dueño pida un código.
+    console.log(`⛔ +${bot.phone}: sin vincular (${code}: ${reason}). Pide un código nuevo cuando quieras.`);
+    bot.linked = false; bot.status = 'idle';
+    await fs.rm(bot.dir, { recursive: true, force: true }).catch((e) => console.error('No pude borrar la sesión:', e.message));
   });
   sock.ev.on('messages.upsert', async ({ messages, type }) => {
     if (type !== 'notify') return;
     for (const m of messages) {
-      try { await handleMessage(sock, m); }
+      try { await handleMessage(bot, sock, m); }
       catch (e) { console.error('Error en mensaje:', e?.message || e); }
     }
   });
+  sock.ev.on('groups.update', (updates) => updates.forEach(({ id }) => groupCache.delete(id)));
   sock.ev.on('group-participants.update', async ({ id, participants, action }) => {
+    groupCache.delete(id);
     try {
       const g = db.groups[id]; if (!g) return;
       const jids = participants.map((x) => (typeof x === 'string' ? x : x.id));
@@ -310,4 +346,34 @@ async function startBot(dir, opts = {}) {
   return sock;
 }
 
-startBot('./auth_main', { type: 'MAIN_OWNER', phone: PAIRING_PHONE || SUPER_OWNER });
+// Conecta un número solo si ya tiene sesión guardada
+async function resume(bot) {
+  const creds = await fs.readFile(path.join(bot.dir, 'creds.json'), 'utf8').then(JSON.parse).catch(() => null);
+  if (!creds?.registered && !creds?.account) return false;
+  bot.linked = true;
+  await openSocket(bot).catch((e) => { console.error(`No pude conectar +${bot.phone}:`, e.message); reconnect(bot); });
+  return true;
+}
+
+process.on('unhandledRejection', (e) => console.error('Error no controlado:', e?.message || e));
+for (const signal of ['SIGTERM', 'SIGINT']) {
+  process.once(signal, async () => {
+    for (const b of [mainBot, ...subbots.values()]) { b.stopped = true; b.sock?.end(undefined); }
+    await saveDB(db).catch((e) => console.error('No pude guardar los datos:', e.message));
+    process.exit(0);
+  });
+}
+
+startWeb({
+  port: Number(process.env.PORT) || 3000,
+  keyHash: LINK_KEY_SHA256,
+  requestCode: () => requestCode(mainBot),
+  getState: () => ({
+    status: mainBot.status, linked: mainBot.linked, phone: mainBot.phone,
+    number: mainBot.status === 'online' ? normNum(mainBot.sock.user?.id) : null,
+    code: mainBot.pairing.current(), blockedUntil: mainBot.pairing.blockedUntil,
+  }),
+});
+if (!(await resume(mainBot))) console.log(`🔑 +${mainBot.phone} sin vincular. Pide el código desde la página de vinculación.`);
+for (const phone of await fs.readdir(SUBBOTS_DIR).catch(() => [])) if (/^\d+$/.test(phone)) await resume(getSubbot(phone));
+ytDlpBin().catch((e) => console.error('Descargas no disponibles todavía:', e.message));

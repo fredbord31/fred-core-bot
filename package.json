@@ -3,13 +3,16 @@
   "version": "2.1.0",
   "type": "module",
   "scripts": {
-    "start": "node src/index.js"
+    "start": "node src/index.js",
+    "test": "node --test"
   },
   "dependencies": {
-    "@distube/ytdl-core": "^5.2.3",
     "@ffmpeg-installer/ffmpeg": "^1.1.0",
     "@whiskeysockets/baileys": "^7.3.0",
     "figlet": "^1.13.0",
     "pino": "^9.0.0"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

@@ -1,62 +1,49 @@
-// 🔑 Bucle del código de vinculación de WhatsApp.
-// Pide un código en cuanto el socket está listo y uno NUEVO cada `intervalMs`
-// (60 s) hasta que el número quede vinculado o la conexión se cierre.
-// Cada código nuevo ANULA el anterior: vale siempre el ÚLTIMO que aparezca.
+// 🔑 Código de vinculación BAJO DEMANDA.
+// Cada código nuevo anula el anterior y WhatsApp bloquea el número (rate-overlimit) si se piden
+// muchos. Por eso solo se pide uno cuando el dueño lo solicita, y se reutiliza mientras siga vigente.
 
-let blockedUntil = 0; // compartido entre reconexiones: WhatsApp nos frenó (rate-overlimit)
+export const CODE_TTL_MS = 160_000;
+const LIMITED_WAIT_MS = 10 * 60_000;
 
-export function resetPairingBlock() { blockedUntil = 0; }
+export class PairingError extends Error {
+  constructor(message, retryAt = null) { super(message); this.name = 'PairingError'; this.retryAt = retryAt; }
+}
 
-export function startPairingLoop({
-  requestCode,            // (phone) => Promise<string>
-  isLinked,               // () => boolean
-  phone,
-  intervalMs = 60000,
-  limitedWaitMs = 10 * 60000,
-  log = console.log,
-  warn = console.error,
-  now = Date.now,
-}) {
-  let stopped = false;
-  let busy = false;
-  let timer = null;
-  let count = 0;
+export function createPairing({ now = Date.now, ttlMs = CODE_TTL_MS, limitedWaitMs = LIMITED_WAIT_MS } = {}) {
+  let current = null; // { code, expiresAt }
+  let blockedUntil = 0;
+  let inFlight = null;
 
-  const stop = () => {
-    stopped = true;
-    if (timer) clearInterval(timer);
-    timer = null;
-  };
+  const valid = () => (current && now() < current.expiresAt ? current : null);
 
-  const tick = async () => {
-    if (stopped || busy) return;
-    if (isLinked()) { stop(); return; }
-    if (now() < blockedUntil) return; // esperar sin insistir: insistir alarga el bloqueo
-    busy = true;
-    try {
-      const code = await requestCode(phone);
-      if (stopped) return;
-      count += 1;
-      const pretty = String(code).match(/.{1,4}/g).join('-');
-      const secs = Math.round(intervalMs / 1000);
-      log(`\n🔑 CODIGO DE VINCULACION #${count}: ${pretty}   (${new Date(now()).toISOString()})`);
-      log(`🔑 Numero: +${phone} | Escribelo YA en WhatsApp > Dispositivos vinculados > Vincular con el numero de telefono`);
-      log(`🔑 Vale ${secs} segundos. Despues sale otro nuevo: usa siempre el ULTIMO.\n`);
-    } catch (e) {
-      if (stopped) return;
-      const msg = String(e?.message || e);
-      if (/rate-overlimit|429/i.test(msg)) {
-        blockedUntil = now() + limitedWaitMs;
-        warn(`⚠️ WhatsApp limito los codigos (${msg}). No pido mas hasta las ${new Date(blockedUntil).toISOString()}`);
-      } else {
-        warn(`⚠️ WhatsApp no dio codigo (${msg}). Reintento en ${Math.round(intervalMs / 1000)}s`);
+  return {
+    current: valid,
+    get blockedUntil() { return now() < blockedUntil ? blockedUntil : null; },
+    clear() { current = null; },
+    /** @param {() => Promise<string>} fetchCode pide el código a WhatsApp */
+    request(fetchCode) {
+      if (valid()) return Promise.resolve(current);
+      if (inFlight) return inFlight;
+      if (now() < blockedUntil) {
+        return Promise.reject(new PairingError('WhatsApp ha limitado los códigos para este número. Espera antes de pedir otro.', blockedUntil));
       }
-    } finally {
-      busy = false;
-    }
+      inFlight = (async () => {
+        try {
+          const raw = String(await fetchCode());
+          current = { code: raw.match(/.{1,4}/g).join('-'), expiresAt: now() + ttlMs };
+          return current;
+        } catch (e) {
+          const msg = String(e?.message || e);
+          if (/rate-overlimit|429/i.test(msg)) {
+            blockedUntil = now() + limitedWaitMs;
+            throw new PairingError('WhatsApp ha limitado los códigos para este número. Espera antes de pedir otro.', blockedUntil);
+          }
+          throw e instanceof PairingError ? e : new PairingError(`WhatsApp no dio el código: ${msg}`);
+        } finally {
+          inFlight = null;
+        }
+      })();
+      return inFlight;
+    },
   };
-
-  tick(); // al instante
-  timer = setInterval(tick, intervalMs);
-  return { stop, get stopped() { return stopped; } };
 }

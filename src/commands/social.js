@@ -1,3 +1,4 @@
+import { anonymous } from './util.js';
 import { text, reply, getJSON, target, ctxInfo, sendAnimeClip, pick } from '../lib/h.js';
 
 const REACTIONS = {
@@ -37,7 +38,7 @@ export const socialCommands = {
   manga: info('MANGA'),
   ship: (ctx) => text(ctx, `💘 ${ctx.args.join(' ') || 'Ustedes'}: *${Math.floor(Math.random() * 101)}%* de compatibilidad`),
   cg: (ctx) => text(ctx, `🎯 Compatibilidad de grupo: *${Math.floor(Math.random() * 101)}%*`),
-  anon: (ctx) => text(ctx, ctx.args.length ? `🕶️ *Mensaje anónimo:*\n${ctx.args.join(' ')}` : 'Uso: *.anon mensaje*'),
+  anon: (ctx) => anonymous(ctx, '🕶️ *Mensaje anónimo:*', 'Uso: *.anon mensaje*'),
 };
 for (const [cmd, [cat, verb]] of Object.entries(REACTIONS)) {
   socialCommands[cmd] = async (ctx) => {

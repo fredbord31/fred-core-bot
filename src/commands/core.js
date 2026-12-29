@@ -3,9 +3,8 @@ import os from 'node:os';
 import { canAdmin } from '../lib/h.js';
 
 export const coreCommands = {
-  ping: async ({ sock, jid, msg, startTime }) => {
-    const ms = Date.now() - startTime;
-    await sock.sendMessage(jid, { text: `⚡ Pong: *${ms}ms*` }, { quoted: msg });
+  ping: async ({ sock, jid, msg, receivedAt }) => {
+    await sock.sendMessage(jid, { text: `⚡ Pong: *${Date.now() - receivedAt}ms*` }, { quoted: msg });
   },
   runtime: async ({ sock, jid, msg, startTime }) => {
     const sec = Math.floor((Date.now() - startTime) / 1000);
@@ -39,7 +38,7 @@ export const coreCommands = {
   },
   kick: async (ctx) => {
     const { sock, jid, msg, ownerNum, normNum } = ctx;
-    if (!jid.endsWith('@g.us')) return;
+    if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: '❌ Solo funciona en grupos.' }, { quoted: msg });
     if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     const target = msg.message?.extendedTextMessage?.contextInfo?.participant;
     if (!target) return sock.sendMessage(jid, { text: 'Responde al mensaje del usuario.' }, { quoted: msg });
@@ -49,21 +48,21 @@ export const coreCommands = {
   },
   abrir: async (ctx) => {
     const { sock, jid, msg } = ctx;
-    if (!jid.endsWith('@g.us')) return;
+    if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: '❌ Solo funciona en grupos.' }, { quoted: msg });
     if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     await sock.groupSettingUpdate(jid, 'not_announcement');
     await sock.sendMessage(jid, { text: '🔓 Grupo abierto.' }, { quoted: msg });
   },
   cerrar: async (ctx) => {
     const { sock, jid, msg } = ctx;
-    if (!jid.endsWith('@g.us')) return;
+    if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: '❌ Solo funciona en grupos.' }, { quoted: msg });
     if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     await sock.groupSettingUpdate(jid, 'announcement');
     await sock.sendMessage(jid, { text: '🔒 Grupo cerrado.' }, { quoted: msg });
   },
   hidetag: async (ctx) => {
     const { sock, jid, msg, args } = ctx;
-    if (!jid.endsWith('@g.us')) return;
+    if (!jid.endsWith('@g.us')) return sock.sendMessage(jid, { text: '❌ Solo funciona en grupos.' }, { quoted: msg });
     if (!(await canAdmin(ctx))) return sock.sendMessage(jid, { text: '⛔ Solo admins del grupo o el dueño.' }, { quoted: msg });
     const meta = await sock.groupMetadata(jid);
     const mentions = meta.participants.map((p) => p.id);

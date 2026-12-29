@@ -1,6 +1,8 @@
 import { text, reply, target, needOwner, getBuffer, ctxInfo } from '../lib/h.js';
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import fs from 'node:fs/promises';
+import { DB_PATH } from '../db.js';
+import { subbotAuth } from '../paths.js';
 
 const num = (ctx, i = 0) => ctx.normNum(target(ctx) || ctx.args[i] || '');
 const list = (db, k) => (db[k] ??= []);
@@ -108,7 +110,7 @@ export const ownerCommands = {
   dbbackup: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     await ctx.saveDB(ctx.db);
-    await reply(ctx, { document: await fs.readFile('./data/db.json'), mimetype: 'application/json', fileName: `db-${Date.now()}.json` });
+    await reply(ctx, { document: await fs.readFile(DB_PATH), mimetype: 'application/json', fileName: `db-${Date.now()}.json` });
   },
   logs: async (ctx) => {
     if (!(await needOwner(ctx))) return;
@@ -116,8 +118,8 @@ export const ownerCommands = {
   },
   restart: async (ctx) => {
     if (!(await needOwner(ctx))) return;
-    await text(ctx, '♻️ Reiniciando... (tendrás que vincular otra vez si no hay volumen)');
-    setTimeout(() => process.exit(1), 1500);
+    await text(ctx, '♻️ Reiniciando la conexión… vuelvo en unos segundos.');
+    setTimeout(() => ctx.sock.end(new Error('reinicio pedido por el dueño')), 1500);
   },
   syncidentity: (ctx) => text(ctx, `🪪 Bot: ${ctx.sock.user.name || 'sin nombre'}\n📱 ${ctx.normNum(ctx.sock.user.id)}\n👑 Dueño: +${ctx.ownerNum}`),
   badge: (ctx) => text(ctx, ctx.isSuperOwner ? '👑 *SUPER OWNER ACREDITADO*' : ctx.isOwner ? '🛡️ *OWNER*' : (ctx.db.vips || []).includes(ctx.senderNum) ? '⭐ *VIP*' : '👤 *USUARIO*'),
@@ -136,10 +138,12 @@ export const ownerCommands = {
   },
   delsubbot: async (ctx) => {
     if (!(await needOwner(ctx))) return;
-    const n = num(ctx); await fs.rm(`${process.env.AUTH_DIR || '.'}/auth_subbots/${n}`, { recursive: true, force: true });
+    const n = num(ctx); if (!n) return text(ctx, 'Uso: *.delsubbot número*');
+    await ctx.stopSubbot(n);
+    await fs.rm(subbotAuth(n), { recursive: true, force: true });
     await text(ctx, `🗑️ Sesión de subbot +${n} eliminada.`);
   },
-  bots: (ctx) => text(ctx, `🤖 Bot principal: +${ctx.normNum(ctx.sock.user.id)}`),
+  bots: (ctx) => text(ctx, `🤖 *BOTS CONECTADOS*\n${ctx.listBots().map((b) => `• +${b.number}${b.main ? ' (principal)' : ' (subbot)'}`).join('\n')}`),
   mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.normNum(ctx.sock.user.id)}`),
   yoowner: (ctx) => text(ctx, ctx.isSuperOwner
     ? `👑 *SUPER OWNER ACREDITADO*\n\n📱 Tú: *+39 392 748 3420*\n🤖 Bot principal: +${ctx.normNum(ctx.sock.user.id)}\n\nEres el dueño principal: acceso total a todo el bot.`

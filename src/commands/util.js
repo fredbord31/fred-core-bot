@@ -19,10 +19,21 @@ const percent = (name) => (ctx) => {
   return text(ctx, `${name}: *${who}* → *${Math.floor(Math.random() * 101)}%*`);
 };
 
+// Sin citar el mensaje original (mostraría al autor) y borrándolo si el bot es admin del grupo
+export const anonymous = async (ctx, title, usage) => {
+  if (!ctx.args.length) return text(ctx, usage);
+  await ctx.sock.sendMessage(ctx.jid, { text: `${title}\n${ctx.args.join(' ')}` });
+  await ctx.sock.sendMessage(ctx.jid, { delete: ctx.msg.key }).catch(() => {});
+};
+
 export const utilCommands = {
   info: (ctx) => text(ctx, '🤖 *FRED CORE BOT*\nBot de WhatsApp con música, anime, utilidades y diversión.\nEscribe *.menu* para ver los comandos.'),
   owner: (ctx) => text(ctx, `👑 Dueño: Fred\n📱 +${ctx.ownerNum}`),
-  report: (ctx) => text(ctx, ctx.args.length ? '📩 Reporte recibido, gracias.' : 'Uso: *.report mensaje*'),
+  report: async (ctx) => {
+    if (!ctx.args.length) return text(ctx, 'Uso: *.report mensaje*');
+    await ctx.sock.sendMessage(`${ctx.ownerNum}@s.whatsapp.net`, { text: `📩 *REPORTE* de +${ctx.senderNum}\n${ctx.args.join(' ')}` });
+    await text(ctx, '📩 Reporte enviado al dueño, gracias.');
+  },
   weather: async (ctx) => {
     const city = ctx.args.join(' ');
     if (!city) return text(ctx, 'Uso: *.weather ciudad*');
@@ -101,7 +112,7 @@ export const utilCommands = {
     return text(ctx, `🔑 ${Array.from({ length: len }, () => chars[crypto.randomInt(chars.length)]).join('')}`);
   },
   json: (ctx) => {
-    try { return text(ctx, JSON.stringify(JSON.parse(ctx.args.join(' ')), null, 2)); }
+    try { return text(ctx, JSON.stringify(JSON.parse(ctx.args.join(' ') || ctx.quotedText), null, 2)); }
     catch { return text(ctx, '❌ JSON inválido.'); }
   },
   say: (ctx) => text(ctx, ctx.args.join(' ') || 'Uso: *.say texto*'),
@@ -139,7 +150,7 @@ export const utilCommands = {
   compliment: (ctx) => text(ctx, `💖 ${ctx.args.join(' ') || 'Tú'}: ${pick(['eres increíble.', 'iluminas el chat.', 'tienes un gran estilo.', 'eres un crack.'])}`),
   horoscope: (ctx) => text(ctx, `🔮 ${ctx.args[0] || 'Tu signo'}: ${pick(['Hoy es día de decisiones valientes.', 'El amor llega cuando menos lo esperas.', 'Cuida tu dinero esta semana.', 'Una buena noticia viene en camino.'])}`),
   tarot: (ctx) => text(ctx, `🃏 Tu carta: *${pick(['El Loco', 'La Sacerdotisa', 'El Mago', 'La Muerte', 'Los Enamorados', 'La Estrella', 'La Torre', 'El Sol'])}*`),
-  confess: (ctx) => text(ctx, ctx.args.length ? `🤫 *Confesión anónima:*\n${ctx.args.join(' ')}` : 'Uso: *.confess texto*'),
+  confess: (ctx) => anonymous(ctx, '🤫 *Confesión anónima:*', 'Uso: *.confess texto*'),
   spoiler: (ctx) => text(ctx, ctx.args.join(' ').split('').map((c) => c + '\u200b').join('')),
   zalgo: (ctx) => text(ctx, ctx.args.join(' ').split('').map((c) => c + '\u0336\u0305').join('')),
   emojify: (ctx) => text(ctx, ctx.args.join(' ').toLowerCase().replace(/[a-z]/g, (c) => String.fromCodePoint(0x1f1e6 + c.charCodeAt(0) - 97))),
