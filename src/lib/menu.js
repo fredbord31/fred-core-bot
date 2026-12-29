@@ -108,7 +108,6 @@ export function buildMenu({ p, catalog, isListed, userName = '', startTime = Dat
   }
 
   out.push(`💡 *${p}help comando* → explicación detallada de ese comando`);
-  out.push(`📂 *${p}menu <categoría>* → solo esa categoría (ej: ${p}menu música)`);
   out.push(`🎲 Cada vez que pides el menú sale un diseño navideño distinto`);
   out.push(`🎅🏻 *FELIZ NAVIDAD* 🎄 Que la pases bonito junto a los tuyos`);
   out.push(f.foot);

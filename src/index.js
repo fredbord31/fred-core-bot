@@ -8,7 +8,7 @@ import path from 'node:path';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
-import { buildMenu, buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
+import { buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
 import { sendAnimatedMenu } from './lib/menu-banner.js';
 import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
@@ -56,10 +56,6 @@ async function sendMenu(sock, jid, m, p, args = [], info = {}) {
   menuStyles.set(jid, styleName);
   if (menuStyles.size > 2000) menuStyles.delete(menuStyles.keys().next().value);
   const menu = { p, catalog: CATALOG, isListed, userName: info.userName, startTime, isOwner: info.isSuperOwner, styleName };
-  if (q === 'completo') {
-    await sock.sendMessage(jid, { text: buildMenu(menu).text }, { quoted: m });
-    return;
-  }
   await sendAnimatedMenu({ sock, jid, msg: m }, menu);
 }
 
