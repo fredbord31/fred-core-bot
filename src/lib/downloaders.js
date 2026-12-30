@@ -122,8 +122,7 @@ async function grab(target, { audio, maxSeconds }) {
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
     if (audio) {
       // Si ya viene en m4a/aac se copia sin recodificar (mucho mas rapido)
-      const isAac = /\.(m4a|mp4)$/i.test(file);
-      await ffmpeg(isAac ? ['-i', src, '-vn', '-c:a', 'copy', '-movflags', '+faststart', dst] : ['-i', src, '-vn', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
+      await ffmpeg(['-i', src, '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', dst]);
     }
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
