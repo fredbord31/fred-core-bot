@@ -375,10 +375,13 @@ async function openSocket(bot) {
       if (action === 'add' && g.welcome) {
         const meta = await sock.groupMetadata(id);
         const names = jids.map((j) => `@${normNum(j)}`).join(' ');
-        const caption = `🌸 ¡Bienvenido/a ${names} a *${meta.subject}*!\n\n📜 *Reglas del grupo:*\n${g.rules || 'Respeta a todos, nada de spam ni contenido ofensivo, y sigue las indicaciones de los admins.'}\n\n🤖 Usa *#menu* para ver todos los comandos.\n💬 Pásalo bien y preséntate cuando quieras.`;
-        const banner = typeof db.customBanner === 'string' && /^https?:\/\//.test(db.customBanner) ? db.customBanner : null;
-        if (banner && !/\.(mp4|gif)$/i.test(banner)) await sock.sendMessage(id, { image: { url: banner }, caption, mentions: jids });
-        else await sock.sendMessage(id, { text: caption, mentions: jids });
+        const caption = `🌸✨ ¡Bienvenido/a ${names} a *${meta.subject}*! ✨🌸\n\n━━━━━━━━━━━━━━\n📜 *Reglas del grupo*\n${g.rules || '1. Respeta a todos.\n2. Nada de spam ni contenido ofensivo.\n3. Sigue las indicaciones de los admins.'}\n━━━━━━━━━━━━━━\n\n🎮 *Para empezar*\n• Escribe *#menu* para ver todos los comandos.\n• Escribe *#profile* para ver tu perfil y tu nivel.\n• Escribe *#rw* cada 30 minutos para ganar monedas.\n\n💬 Preséntate cuando quieras y pásalo bien. 🎉`;
+        const { buildAnimeClip, pick } = await import('./lib/h.js');
+        const clip = ['dance', 'happy', 'wave', 'smile', 'smug', 'nod', 'highfive', 'laugh', 'wink', 'think', 'thumbsup'];
+        let content;
+        try { content = await buildAnimeClip(pick(clip), caption, undefined, 480); }
+        catch (e) { console.error('Banner de bienvenida no disponible:', e.message); content = { text: caption }; }
+        await sock.sendMessage(id, { ...content, mentions: jids });
       }
       if (action === 'remove' && g.bye) await sock.sendMessage(id, { text: `👋 ${jids.map((j) => `@${normNum(j)}`).join(' ')} salió del grupo.`, mentions: jids });
     } catch (e) { console.error('Error en participantes:', e.message); }
