@@ -112,7 +112,7 @@ async function grab(target, { audio, maxSeconds }) {
       : 'bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=720]+ba/b[height<=720]/b';
     const out = await runYtDlp([
       '-f', format, ...(audio ? [] : ['--merge-output-format', 'mp4']), '--no-playlist', '--playlist-items', '1',
-      '--max-filesize', '95M', '--match-filters', `duration<=?${maxSeconds}`,
+      '--max-filesize', audio ? '30M' : '95M', '--match-filters', `duration<=?${maxSeconds}`,
       '--no-simulate', '-j', '-o', path.join(dir, 'media.%(ext)s'),
     ], target);
     const info = out.trim() ? JSON.parse(out.trim().split('\n')[0]) : {};
@@ -120,7 +120,7 @@ async function grab(target, { audio, maxSeconds }) {
     if (!file) throw new Error(`Es demasiado largo o pesado (máx. ${maxSeconds / 60} min y 95 MB).`);
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
-    if (audio) await ffmpeg(['-i', src, '-vn', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
+    if (audio) await ffmpeg(['-i', src, '-vn', '-c:a', 'aac', '-b:a', '320k', '-movflags', '+faststart', dst]);
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
       const needsH264 = codecs.some((c) => !/^(avc|h264)/i.test(c));
