@@ -17,7 +17,7 @@ async function artistInfo(query, strict = false) {
   } catch { return null; }
 }
 
-const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮', ...lines, '╰──────────────────────╯'].join('\n');
+const frame = (title, lines) => ['🎧 *' + title + '*', ...lines].join('\n');
 
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
