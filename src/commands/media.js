@@ -22,25 +22,29 @@ const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
-  let dl;
-  try { dl = await downloadYouTubeAudio(q); }
-  catch (e) { return text(ctx, `❌ No pude descargar "${q}". Prueba con otro nombre o con el enlace de YouTube.`); }
+  // La descarga y la ficha (portada iTunes) van en paralelo
+  const dlP = downloadYouTubeAudio(q);
+  const quickP = artistInfo(q).catch(() => null);
+  const quick = await quickP;
+  const dlSafe = dlP.catch((e) => ({ error: e }));
+  // Ficha con portada en cuanto hay datos, antes del audio
+  const card = (t, a, al, d, cover) => {
+    const lines = [`🎵 *${t}*`, `🎤 Artista: *${a}*`, al ? `💿 Álbum: ${al}` : null, d ? `⏱️ Duración: ${d}` : null].filter(Boolean);
+    return { caption: frame('REPRODUCIENDO', lines), cover };
+  };
+  const first = card(quick?.title || q, quick?.artist || 'Buscando…', quick?.album, null, quick?.cover);
+  if (first.cover) { try { await reply(ctx, { image: { url: first.cover }, caption: first.caption }); } catch { await text(ctx, first.caption); } }
+  else await text(ctx, first.caption);
+  const dl = await dlSafe;
+  if (dl.error) return text(ctx, `❌ No pude descargar "${q}". Prueba con otro nombre o con el enlace de YouTube.`);
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
-  // Primero el audio, para que llegue rapido; despues la ficha con estilo en texto (no en pie de foto, que se partia)
-  try {
-    await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
-  } catch (e) {
-    await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
+  const fileName = `${clean || 'cancion'}.m4a`.slice(0, 80);
+  try { await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName }); }
+  catch { await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName }); }
+  if (!quick?.cover && dl.thumb) {
+    try { await reply(ctx, { image: { url: dl.thumb }, caption: frame('REPRODUCIENDO', [`🎵 *${clean}*`, `🎤 Artista: *${dl.author || 'Desconocido'}*`, `⏱️ Duración: ${fmtTime(dl.duration)}`]) }); } catch {}
   }
-  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null);
-  const lines = [
-    `🎵 *${meta?.title || clean}*`,
-    `🎤 Artista: *${meta?.artist || dl.author || 'Desconocido'}*`,
-    meta?.album ? `💿 Álbum: ${meta.album}` : null,
-    `⏱️ Duración: ${fmtTime(dl.duration)}`,
-  ].filter(Boolean);
-  await text(ctx, frame('REPRODUCIENDO', lines));
 }
 
 async function ytVideo(ctx) {
