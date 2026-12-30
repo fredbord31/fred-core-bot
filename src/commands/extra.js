@@ -133,3 +133,30 @@ export const extraCommands = {
 };
 
 export { JOBS };
+
+extraCommands.cf = async (ctx) => {
+  const u = user(ctx);
+  const bet = Math.floor(Number(ctx.args[0]) || 0);
+  const side = (ctx.args[1] || '').toLowerCase();
+  if (bet < 1 || bet > u.coins || !['cara', 'cruz'].includes(side)) return text(ctx, 'Uso: *#cf cantidad cara* o *#cf cantidad cruz* (necesitas saldo)');
+  const result = Math.random() < 0.5 ? 'cara' : 'cruz';
+  const won = result === side;
+  u.coins += won ? bet : -bet;
+  await save(ctx);
+  await text(ctx, `🪙 Salió *${result.toUpperCase()}*\n${won ? `🏆 Ganaste +${bet}` : `💀 Perdiste -${bet}`} · Saldo: *${u.coins}*`);
+};
+
+extraCommands.nalg = async (ctx) => {
+  const t = target(ctx);
+  const who = t ? `@${shortName(t)}` : (ctx.args.join(' ') || 'alguien');
+  const frames = [
+    `👋 *${who}* recibe una nalgueada...`,
+    `💥 *PAF!* Nalgueada directa a ${who}`,
+    `😳 ${who} se sonroja y sale corriendo 🏃💨`,
+  ];
+  await reply(ctx, { text: frames[0], mentions: t ? [t] : [] });
+  for (const f of frames.slice(1)) {
+    await new Promise((r) => setTimeout(r, 900));
+    await reply(ctx, { text: f, mentions: t ? [t] : [] });
+  }
+};
