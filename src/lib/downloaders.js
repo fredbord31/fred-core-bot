@@ -120,7 +120,11 @@ async function grab(target, { audio, maxSeconds }) {
     if (!file) throw new Error(`Es demasiado largo o pesado (máx. ${maxSeconds / 60} min y 95 MB).`);
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
-    if (audio) await ffmpeg(['-i', src, '-vn', '-c:a', 'aac', '-ac', '1', '-b:a', '96k', '-movflags', '+faststart', dst]);
+    if (audio) {
+      // Si ya viene en m4a/aac se copia sin recodificar (mucho mas rapido)
+      const isAac = /\.(m4a|mp4)$/i.test(file);
+      await ffmpeg(isAac ? ['-i', src, '-vn', '-c:a', 'copy', '-movflags', '+faststart', dst] : ['-i', src, '-vn', '-c:a', 'aac', '-b:a', '128k', '-movflags', '+faststart', dst]);
+    }
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
       const needsH264 = codecs.some((c) => !/^(avc|h264)/i.test(c));
@@ -183,7 +187,7 @@ export async function downloadYouTubeAudio(q) {
 async function downloadYouTubeAudioRaw(q) {
   let query = q; let error;
   try {
-    const candidates = isUrl(q) ? [{ url: checkUrl(q, 'youtube', 'YouTube') }] : (await search('ytsearch3', q, MAX_AUDIO_SECONDS)).slice(0, 1);
+    const candidates = isUrl(q) ? [{ url: checkUrl(q, 'youtube', 'YouTube') }] : (await search('ytsearch1', q, MAX_AUDIO_SECONDS)).slice(0, 1);
     if (!candidates.length) throw new Error(`Sin resultados para "${q}"`);
     return await grab(candidates[0].url, { audio: true, maxSeconds: MAX_AUDIO_SECONDS });
   } catch (e) {
