@@ -167,7 +167,20 @@ async function soundcloudAudio(query) {
   throw last;
 }
 
+// Caché en memoria de las últimas canciones: pedir la misma otra vez responde al instante
+const audioCache = new Map();
+const AUDIO_CACHE_MAX = 20;
 export async function downloadYouTubeAudio(q) {
+  const key = q.trim().toLowerCase();
+  const hit = audioCache.get(key);
+  if (hit) return hit;
+  const r = await downloadYouTubeAudioRaw(q);
+  audioCache.set(key, r);
+  if (audioCache.size > AUDIO_CACHE_MAX) audioCache.delete(audioCache.keys().next().value);
+  return r;
+}
+
+async function downloadYouTubeAudioRaw(q) {
   let query = q; let error;
   try {
     const candidates = isUrl(q) ? [{ url: checkUrl(q, 'youtube', 'YouTube') }] : (await search('ytsearch3', q, MAX_AUDIO_SECONDS)).slice(0, 1);
