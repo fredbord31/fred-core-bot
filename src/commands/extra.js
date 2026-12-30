@@ -139,6 +139,7 @@ extraCommands.cf = async (ctx) => {
   const bet = Math.floor(Number(ctx.args[0]) || 0);
   const side = (ctx.args[1] || '').toLowerCase();
   if (bet < 1 || bet > u.coins || !['cara', 'cruz'].includes(side)) return text(ctx, 'Uso: *#cf cantidad cara* o *#cf cantidad cruz* (necesitas saldo)');
+  if (bet > 3000) return text(ctx, 'La apuesta máxima en *#cf* es *3000*.');
   const result = Math.random() < 0.5 ? 'cara' : 'cruz';
   const won = result === side;
   u.coins += won ? bet : -bet;
