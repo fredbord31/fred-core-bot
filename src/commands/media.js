@@ -22,34 +22,22 @@ const frame = (title, lines) => ['🎧 *' + title + '*', ...lines].join('\n');
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
-  // Ficha al instante (datos de iTunes) mientras se descarga el audio
-  const quick = await artistInfo(q).catch(() => null);
-  const quickCaption = frame('BUSCANDO', [
-    `🎵 *${quick?.title || q}*`,
-    quick?.artist ? `🎤 Artista: *${quick.artist}*` : null,
-    quick?.album ? `💿 Álbum: ${quick.album}` : null,
-    '⏳ Preparando el audio, llega en unos segundos…',
-  ].filter(Boolean).join('\n'));
-  if (quick?.cover) { try { await reply(ctx, { image: { url: quick.cover }, caption: quickCaption }); } catch { await text(ctx, quickCaption); } }
-  else await text(ctx, quickCaption);
-  const dl = await downloadYouTubeAudio(q);
+  let dl;
+  try { dl = await downloadYouTubeAudio(q); }
+  catch (e) { return text(ctx, `❌ No pude descargar "${q}". Prueba con otro nombre o con el enlace de YouTube.`); }
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
-  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null) || await artistInfo(clean);
-  const lines = [
-    `🎵 *${meta?.title || clean}*`,
-    `🎤 Artista: *${meta?.artist || dl.author || 'Desconocido'}*`,
-    meta?.album ? `💿 Álbum: ${meta.album}` : null,
-    meta?.genre ? `🎼 Género: ${meta.genre}` : null,
-    meta?.year ? `📅 Año: ${meta.year}` : null,
-    `⏱️ Duración: ${fmtTime(dl.duration)}`,
-    `🔗 ${dl.url}`,
-  ].filter(Boolean);
-  const caption = frame('REPRODUCIENDO', lines);
-  const thumb = meta?.cover || dl.thumb;
-  if (thumb) { try { await reply(ctx, { image: { url: thumb }, caption }); } catch { await text(ctx, caption); } }
-  else await text(ctx, caption);
+  // Primero el audio, para que llegue aunque la ficha falle
   await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
+  // Ficha corta en una sola línea por dato, sin marco ni enlace
+  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null);
+  const info = [
+    `🎵 ${meta?.title || clean}`,
+    `🎤 ${meta?.artist || dl.author || 'Desconocido'}`,
+    meta?.album ? `💿 ${meta.album}` : null,
+    `⏱️ ${fmtTime(dl.duration)}`,
+  ].filter(Boolean).join('\n');
+  await text(ctx, info);
 }
 
 async function ytVideo(ctx) {
