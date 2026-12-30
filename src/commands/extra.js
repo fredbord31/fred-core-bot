@@ -120,6 +120,8 @@ export const extraCommands = {
 • #block / #unblock — bloquear
 • #setname / #setbio / #setppbot — perfil del bot
 • #setprefix — cambiar prefijo
+• #setmoney cantidad @persona — pone monedas (negativo = baja)
+• #setlevel nivel @persona — pone nivel
 • #setbanner — banner del menú
 • #bots / #delsubbot — subbots
 • #join / #leave — grupos

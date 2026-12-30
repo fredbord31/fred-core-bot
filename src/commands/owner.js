@@ -148,5 +148,24 @@ export const ownerCommands = {
     await text(ctx, `🗑️ Sesión de subbot +${n} eliminada.`);
   },
   bots: (ctx) => text(ctx, `🤖 *BOTS CONECTADOS*\n${ctx.listBots().map((b) => `• +${b.number}${b.main ? ' (principal)' : ' (subbot)'}`).join('\n')}`),
+  setmoney: async (ctx) => {
+    const who = target(ctx) ? target(ctx).split('@')[0] : (ctx.args.find((a) => /^\d{8,15}$/.test(a.replace(/\D/g, ''))) || '').replace(/\D/g, '') || ctx.senderNum;
+    const n = Math.floor(Number(ctx.args.find((a) => /^-?\d+$/.test(a))));
+    if (!Number.isFinite(n)) return text(ctx, 'Uso: *#setmoney cantidad @persona* (puede ser negativa para bajar)');
+    const u = user(ctx, who);
+    u.coins = Math.max(0, n);
+    await ctx.saveDB(ctx.db);
+    await text(ctx, `💰 Monedas de +${who} ahora: *${u.coins}*`);
+  },
+  setlevel: async (ctx) => {
+    const who = target(ctx) ? target(ctx).split('@')[0] : (ctx.args.find((a) => /^\d{8,15}$/.test(a.replace(/\D/g, ''))) || '').replace(/\D/g, '') || ctx.senderNum;
+    const lvl = Math.floor(Number(ctx.args.find((a) => /^-?\d+$/.test(a))));
+    if (!Number.isFinite(lvl) || lvl < 1) return text(ctx, 'Uso: *#setlevel nivel @persona* (mínimo 1)');
+    const u = user(ctx, who);
+    u.activity ??= {};
+    u.activity.xp = (lvl - 1) * 100;
+    await ctx.saveDB(ctx.db);
+    await text(ctx, `⭐ Nivel de +${who} ahora: *${lvl}*`);
+  },
   mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.botPhone} (${ctx.isPrimaryBot ? 'principal' : 'subbot'})`),
 };
