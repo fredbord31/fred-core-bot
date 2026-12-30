@@ -149,6 +149,32 @@ extraCommands.cf = async (ctx) => {
   await text(ctx, `🪙💀 *CARA O CRUZ* 💀🪙\n${line}\n   ${face}\n${line}\n${won ? `🏆 *GANASTE +${bet}*` : `💸 *PERDISTE -${bet}*`}\n💰 *SALDO: ${u.coins}*\n${tail}`);
 };
 
+// #robar @persona: si la víctima no tiene nada en el banco, es fácil; si tiene ahorros, casi imposible
+extraCommands.robar = async (ctx) => {
+  const t = target(ctx);
+  if (!t) return text(ctx, 'Uso: *#robar @persona* (menciona a quien quieras robar)');
+  const victimNum = t.split('@')[0];
+  if (victimNum === ctx.senderNum) return text(ctx, 'No puedes robarte a ti mismo.');
+  const me = user(ctx);
+  const left = cooldown(me, 'robar', MIN30);
+  if (left) return text(ctx, `⏳ Puedes robar otra vez en *${fmtMs(left)}*.`);
+  const victim = user(ctx, victimNum);
+  if (!victim.coins || victim.coins < 1) return text(ctx, `💀 @${victimNum} no tiene monedas que robar.`);
+  const protectedBank = (victim.bank || 0) > 0;
+  const chance = protectedBank ? 0.05 : 0.5;
+  if (Math.random() < chance) {
+    const pct = rand(10, 30) / 100;
+    const amt = Math.max(1, Math.floor(victim.coins * pct));
+    victim.coins -= amt; me.coins += amt;
+    await save(ctx);
+    return reply(ctx, { text: `🥷 *ROBO EXITOSO*\n✅ Le robaste *${amt}* a @${victimNum}\n💰 Tu saldo: *${me.coins}*`, mentions: [t] });
+  }
+  const fine = Math.min(me.coins, 100);
+  me.coins -= fine;
+  await save(ctx);
+  return reply(ctx, { text: `🚓 *TE ATRAPARON*\n💸 Multa: *-${fine}*\n💰 Tu saldo: *${me.coins}*${protectedBank ? '\n🏦 @' + victimNum + ' tiene ahorros en el banco, es muy difícil.' : ''}`, mentions: [t] });
+};
+
 extraCommands.nalg = async (ctx) => {
   const t = target(ctx);
   const who = t ? `@${shortName(t)}` : (ctx.args.join(' ') || 'alguien');
