@@ -243,9 +243,17 @@ export const utilCommands = {
     const bet = Math.floor(Number(ctx.args[0]) || 0);
     if (bet < 1 || bet > u.coins) return text(ctx, 'Uso: *.slots apuesta* (necesitas saldo)');
     const s = Array.from({ length: 3 }, () => pick(['🍒', '🍋', '🔔', '💎', '7️⃣']));
-    const win = s[0] === s[1] && s[1] === s[2] ? bet * 5 : s[0] === s[1] || s[1] === s[2] ? bet : -bet;
+    const before = u.coins;
+    const triple = s[0] === s[1] && s[1] === s[2];
+    const pair = !triple && (s[0] === s[1] || s[1] === s[2]);
+    const win = triple ? bet * 5 : pair ? bet : -bet;
     u.coins += win;
+    u.stats ??= { slots: 0, won: 0, lost: 0 };
+    u.stats.slots = (u.stats.slots || 0) + 1;
+    if (win > 0) u.stats.won = (u.stats.won || 0) + win; else u.stats.lost = (u.stats.lost || 0) - win;
     await ctx.saveDB(ctx.db);
-    await text(ctx, `🎰 ${s.join(' ')}\n${win > 0 ? `🏆 +${win}` : `💀 ${win}`} • Saldo: *${u.coins}*`);
+    const result = triple ? '🎉 ¡Premio gordo! (3 iguales, x5)' : pair ? '✨ Dos iguales (x1)' : '💀 Sin premio';
+    const sign = win > 0 ? '+' : '';
+    await text(ctx, `🎰 *TRAGAMONEDAS*\n╔═══════════╗\n║  ${s.join('  ')}  ║\n╚════════════╝\n\n${result}\n💵 Apuesta: *${bet}*\n${win > 0 ? '🏆' : '💀'} Resultado: *${sign}${win}*\n🏦 Saldo anterior: ${before}\n💰 Saldo actual: *${u.coins}*\n\n📊 Tiradas tuyas: ${u.stats.slots} · Ganado: ${u.stats.won || 0} · Perdido: ${u.stats.lost || 0}\n💡 Tres iguales paga x5, dos iguales devuelve la apuesta. Prueba otra vez con *.slots ${bet}*`);
   },
 };
