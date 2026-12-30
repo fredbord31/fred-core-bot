@@ -41,7 +41,11 @@ async function play(ctx) {
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
   const fileName = `${clean || 'cancion'}.m4a`.slice(0, 80);
   try { await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName }); }
-  catch { await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName }); }
+  catch (e1) {
+    console.error('play audio fallo:', e1?.message);
+    try { await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName }); }
+    catch (e2) { console.error('play documento fallo:', e2?.message); await text(ctx, '❌ No pude enviar el audio de "' + clean + '". Prueba otra canción.'); }
+  }
   if (!quick?.cover && dl.thumb) {
     try { await reply(ctx, { image: { url: dl.thumb }, caption: frame('REPRODUCIENDO', [`🎵 *${clean}*`, `🎤 Artista: *${dl.author || 'Desconocido'}*`, `⏱️ Duración: ${fmtTime(dl.duration)}`]) }); } catch {}
   }
