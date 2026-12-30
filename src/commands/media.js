@@ -28,7 +28,11 @@ async function play(ctx) {
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
   // Primero el audio, para que llegue aunque la ficha falle
-  await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
+  try {
+    await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
+  } catch (e) {
+    await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
+  }
   // Ficha corta en una sola línea por dato, sin marco ni enlace
   const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null);
   const info = [
