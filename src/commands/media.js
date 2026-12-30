@@ -22,7 +22,16 @@ const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
-  await text(ctx, `🔎 Buscando *${q}*…\n_Descargando audio (puede tardar unos segundos)_`);
+  // Ficha al instante (datos de iTunes) mientras se descarga el audio
+  const quick = await artistInfo(q).catch(() => null);
+  const quickCaption = frame('BUSCANDO', [
+    `🎵 *${quick?.title || q}*`,
+    quick?.artist ? `🎤 Artista: *${quick.artist}*` : null,
+    quick?.album ? `💿 Álbum: ${quick.album}` : null,
+    '⏳ Preparando el audio, llega en unos segundos…',
+  ].filter(Boolean).join('\n'));
+  if (quick?.cover) { try { await reply(ctx, { image: { url: quick.cover }, caption: quickCaption }); } catch { await text(ctx, quickCaption); } }
+  else await text(ctx, quickCaption);
   const dl = await downloadYouTubeAudio(q);
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
