@@ -143,7 +143,10 @@ extraCommands.cf = async (ctx) => {
   const won = result === side;
   u.coins += won ? bet : -bet;
   await save(ctx);
-  await text(ctx, `🪙 Salió *${result.toUpperCase()}*\n${won ? `🏆 Ganaste +${bet}` : `💀 Perdiste -${bet}`} · Saldo: *${u.coins}*`);
+  const face = result === 'cara' ? '😵 ¡SALIÓ CARA! 😵' : '✝️ ¡SALIÓ CRUZ! ✝️';
+  const line = '━'.repeat(14);
+  const tail = won ? pick(['🔥 ¡SEGUIDA ASÍ!', '🤑 ¡Qué suerte!', '😎 Otra vez?']) : pick(['😤 ¡LA PRÓXIMA TE VENGÁS!', '😭 Mala racha...', '😒 Revancha ya']);
+  await text(ctx, `🪙💀 *CARA O CRUZ* 💀🪙\n${line}\n   ${face}\n${line}\n${won ? `🏆 *GANASTE +${bet}*` : `💸 *PERDISTE -${bet}*`}\n💰 *SALDO: ${u.coins}*\n${tail}`);
 };
 
 extraCommands.nalg = async (ctx) => {
