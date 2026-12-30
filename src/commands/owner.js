@@ -3,6 +3,14 @@ import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import fs from 'node:fs/promises';
 import { DB_PATH } from '../db.js';
 
+// Persona a la que se aplica: 1) la mención real (normalizada al número), 2) un número escrito que no sea la cantidad, 3) quien escribe
+const targetNum = (ctx, args, amount) => {
+  const t = target(ctx);
+  if (t) return ctx.normNum(t);
+  const digits = args.filter((a) => a !== String(amount)).map((a) => a.replace(/\D/g, '')).find((d) => /^\d{8,15}$/.test(d));
+  return digits || ctx.senderNum;
+};
+
 const num = (ctx, i = 0) => ctx.normNum(target(ctx) || ctx.args[i] || '');
 const list = (db, k) => (db[k] ??= []);
 
@@ -149,8 +157,8 @@ export const ownerCommands = {
   },
   bots: (ctx) => text(ctx, `🤖 *BOTS CONECTADOS*\n${ctx.listBots().map((b) => `• +${b.number}${b.main ? ' (principal)' : ' (subbot)'}`).join('\n')}`),
   setmoney: async (ctx) => {
-    const who = target(ctx) ? target(ctx).split('@')[0] : (ctx.args.find((a) => /^\d{8,15}$/.test(a.replace(/\D/g, ''))) || '').replace(/\D/g, '') || ctx.senderNum;
     const n = Math.floor(Number(ctx.args.find((a) => /^-?\d+$/.test(a))));
+    const who = targetNum(ctx, ctx.args, n);
     if (!Number.isFinite(n)) return text(ctx, 'Uso: *#setmoney cantidad @persona* (puede ser negativa para bajar)');
     const u = user(ctx, who);
     u.coins = Math.max(0, n);
@@ -158,8 +166,8 @@ export const ownerCommands = {
     await text(ctx, `💰 Monedas de +${who} ahora: *${u.coins}*`);
   },
   setlevel: async (ctx) => {
-    const who = target(ctx) ? target(ctx).split('@')[0] : (ctx.args.find((a) => /^\d{8,15}$/.test(a.replace(/\D/g, ''))) || '').replace(/\D/g, '') || ctx.senderNum;
     const lvl = Math.floor(Number(ctx.args.find((a) => /^-?\d+$/.test(a))));
+    const who = targetNum(ctx, ctx.args, lvl);
     if (!Number.isFinite(lvl) || lvl < 1) return text(ctx, 'Uso: *#setlevel nivel @persona* (mínimo 1)');
     const u = user(ctx, who);
     u.activity ??= {};
