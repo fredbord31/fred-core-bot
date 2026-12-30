@@ -17,7 +17,7 @@ async function artistInfo(query, strict = false) {
   } catch { return null; }
 }
 
-const frame = (title, lines) => ['🎧 *' + title + '*', ...lines].join('\n');
+const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮', ...lines, '╰──────────────────────╯'].join('\n');
 
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
@@ -27,20 +27,20 @@ async function play(ctx) {
   catch (e) { return text(ctx, `❌ No pude descargar "${q}". Prueba con otro nombre o con el enlace de YouTube.`); }
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
-  // Ficha corta en una sola línea por dato, sin marco ni enlace
-  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null);
-  const info = [
-    `🎵 ${meta?.title || clean}`,
-    `🎤 ${meta?.artist || dl.author || 'Desconocido'}`,
-    meta?.album ? `💿 ${meta.album}` : null,
-    `⏱️ ${fmtTime(dl.duration)}`,
-  ].filter(Boolean).join('\n');
-  await text(ctx, info);
+  // Primero el audio, para que llegue rapido; despues la ficha con estilo en texto (no en pie de foto, que se partia)
   try {
     await reply(ctx, { audio: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
   } catch (e) {
     await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName: `${clean || 'cancion'}.m4a`.slice(0, 80) });
   }
+  const meta = await artistInfo(`${dl.author || ''} ${clean}`, true).catch(() => null);
+  const lines = [
+    `🎵 *${meta?.title || clean}*`,
+    `🎤 Artista: *${meta?.artist || dl.author || 'Desconocido'}*`,
+    meta?.album ? `💿 Álbum: ${meta.album}` : null,
+    `⏱️ Duración: ${fmtTime(dl.duration)}`,
+  ].filter(Boolean);
+  await text(ctx, frame('REPRODUCIENDO', lines));
 }
 
 async function ytVideo(ctx) {
