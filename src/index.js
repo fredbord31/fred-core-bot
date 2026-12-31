@@ -141,7 +141,7 @@ async function handleMessage(bot, sock, m) {
         await sock.sendMessage(jid, isImg ? { image: buf, caption: `👁️ Una sola vista de @${num}`, mentions: [`${num}@s.whatsapp.net`] } : { video: buf, caption: `👁️ Una sola vista de @${num}`, mentions: [`${num}@s.whatsapp.net`] });
       } catch {}
     }
-    if (body && await enforce(sock, m, jid, num, body, isAdminFn, isSuperFn)) return;
+    if (await enforce(sock, m, jid, num, body || '', isAdminFn, isSuperFn)) return;
   }
 
   let cmd, args, p = BASE_PREFIXES[0];
