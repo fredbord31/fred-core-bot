@@ -77,7 +77,9 @@ async function enforce(sock, m, jid, num, body, isAdminFn, isSuperFn) {
   if (!g || isSuperFn()) return false;
   const del = () => sock.sendMessage(jid, { delete: m.key }).catch(() => {});
   if (g.muted?.[num]) {
-    await del(); return true;
+    const ok = await sock.sendMessage(jid, { delete: m.key }).then(() => true).catch(() => false);
+    if (!ok) await sock.sendMessage(jid, { text: `⚠️ No pude borrar el mensaje de @${num}. Hazme admin del grupo para que funcione el silencio.`, mentions: [`${num}@s.whatsapp.net`] }).catch(() => {});
+    return true;
   }
   if (g.antilink && /chat\.whatsapp\.com\/[A-Za-z0-9]+/i.test(body) && !(await isAdminFn())) {
     await del(); await sock.sendMessage(jid, { text: `🔗 @${num} no se permiten enlaces de grupos.`, mentions: [`${num}@s.whatsapp.net`] }); return true;
