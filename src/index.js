@@ -76,6 +76,9 @@ async function enforce(sock, m, jid, num, body, isAdminFn, isSuperFn) {
   const g = db.groups[jid];
   if (!g || isSuperFn()) return false;
   const del = () => sock.sendMessage(jid, { delete: m.key }).catch(() => {});
+  if (g.muted?.[num]) {
+    await del(); return true;
+  }
   if (g.antilink && /chat\.whatsapp\.com\/[A-Za-z0-9]+/i.test(body) && !(await isAdminFn())) {
     await del(); await sock.sendMessage(jid, { text: `🔗 @${num} no se permiten enlaces de grupos.`, mentions: [`${num}@s.whatsapp.net`] }); return true;
   }

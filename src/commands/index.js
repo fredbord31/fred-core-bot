@@ -17,7 +17,7 @@ import { text } from '../lib/h.js';
 
 const ALIASES = {
   sticker: 's', sgif: 's', svideo: 's', saludo: 'wave',
-  saldo: 'bal', kickall: 'kick', mute: 'cerrar', unmute: 'abrir', tag: 'hidetag',
+  saldo: 'bal', kickall: 'kick', tag: 'hidetag', close: 'cerrar', open: 'abrir',
   x: 'yt', yaml: 'json', serbot: 'subbot', play2: 'play', ytv: 'yt',
   tt: 'tiktok', ig: 'instagram', fb: 'facebook', mf: 'mediafire', spdl: 'spotifydl',
   ...SHORTCUTS,

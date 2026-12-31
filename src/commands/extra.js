@@ -134,6 +134,28 @@ export const extraCommands = {
 
 export { JOBS };
 
+// #mute @persona: silencia a una persona en el grupo (sus mensajes se borran al instante)
+extraCommands.mute = async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) return text(ctx, '❌ Solo funciona en grupos.');
+  const t = target(ctx);
+  if (!t) return text(ctx, 'Uso: *#mute @persona* (menciona o responde a esa persona)');
+  const g = ctx.db.groups[ctx.jid] ??= {};
+  g.muted ??= {};
+  g.muted[t.split('@')[0]] = true;
+  await save(ctx);
+  await ctx.sock.sendMessage(ctx.jid, { text: `🔇 @${t.split('@')[0]} silenciado.`, mentions: [t] });
+};
+
+extraCommands.unmute = async (ctx) => {
+  if (!ctx.jid.endsWith('@g.us')) return text(ctx, '❌ Solo funciona en grupos.');
+  const t = target(ctx);
+  if (!t) return text(ctx, 'Uso: *#unmute @persona*');
+  const g = ctx.db.groups[ctx.jid] ??= {};
+  if (g.muted) delete g.muted[t.split('@')[0]];
+  await save(ctx);
+  await ctx.sock.sendMessage(ctx.jid, { text: `🔊 @${t.split('@')[0]} ya puede escribir.`, mentions: [t] });
+};
+
 extraCommands.cf = async (ctx) => {
   const u = user(ctx);
   const bet = Math.floor(Number(ctx.args[0]) || 0);
