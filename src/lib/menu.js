@@ -52,6 +52,7 @@ export function nextMenuStyle(previous) {
 
 // 🎄 Frases bonitas de Navidad (rotan en cada menú)
 const FRASES = [
+  '🎆 ¡FELIZ AÑO NUEVO! Que este año te traiga todo lo que sueñas. 🥂',
   '🎄 La Navidad es el calor del hogar, el amor que une a la familia y la sonrisa de los que más quieres.',
   '✨ Que esta Navidad te regale momentos bonitos, días de paz y recuerdos que se queden para siempre.',
   '🎅🏻 La magia de la Navidad está en compartir, en dar sin esperar nada y en abrazar con el corazón.',

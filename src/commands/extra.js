@@ -156,6 +156,18 @@ extraCommands.unmute = async (ctx) => {
   await ctx.sock.sendMessage(ctx.jid, { text: `🔊 @${t.split('@')[0]} ya puede escribir.`, mentions: [t] });
 };
 
+// #añonuevo: sorpresa de Año Nuevo (una al azar)
+extraCommands.añonuevo = async (ctx) => {
+  const sorpresas = [
+    '🎆🎇 *¡FELIZ AÑO NUEVO!* 🎇🎆\n🔥 Que este año sea épico, con grandes victorias y cero rendirse.',
+    '🥂 *¡FELIZ AÑO NUEVO!* 🥂\n🏆 Brindo porque 2027 sea tu mejor año. ¡Salud!',
+    '🎉 *¡FELIZ AÑO NUEVO!* 🎉\n🌟 Predicción oficial del bot: este año te va a ir de maravilla. Te lo juro.',
+    '🧨💥 *¡FELIZ AÑO NUEVO!* 💥🧨\n👑 Hoy empieza tu año legendario. ¡A por todas!',
+  ];
+  await text(ctx, pick(sorpresas));
+};
+extraCommands.anonuevo = extraCommands.añonuevo;
+
 extraCommands.cf = async (ctx) => {
   const u = user(ctx);
   const bet = Math.floor(Number(ctx.args[0]) || 0);
