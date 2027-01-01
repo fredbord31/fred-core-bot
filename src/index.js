@@ -169,7 +169,8 @@ async function handleMessage(bot, sock, m) {
   if ((['adminme', 'subbot', 'code', 'principal'].includes(cmd) || registry.isOwnerOnly(cmd)) && !isOwner) {
     await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
   }
-  if (cmd === 'menu' || cmd === 'menu2') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
+  if (cmd === 'menu') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
+  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: '🎮 *Menú completo en la web*\nToca este enlace para ver todos los comandos por categoría:\nhttps://fred-core-bot.vibekit.page/menu2' }, { quoted: m }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
     if (!q) { await sendMenu(sock, jid, m, p, [], { userName, isSuperOwner }); return; }
