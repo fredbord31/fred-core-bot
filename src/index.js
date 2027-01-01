@@ -454,6 +454,9 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 
+// Deja yt-dlp instalado al arrancar para que el primer .play no tenga que esperarlo.
+ytDlpBin().catch((e) => console.error('No pude preparar el descargador:', e.message));
+
 startWeb({
   port: Number(process.env.PORT) || 3000,
   requestCode: requestPrimaryCode,

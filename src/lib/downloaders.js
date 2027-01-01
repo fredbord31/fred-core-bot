@@ -84,9 +84,9 @@ export function ytDlpBin() {
   return binReady;
 }
 
-async function runYtDlp(args, target, ms = 20 * 60_000) {
+async function runYtDlp(args, target, { ms = 20 * 60_000, partial = false } = {}) {
   const bin = await ytDlpBin();
-  const base = ['--no-warnings', '--no-progress', '--no-config', '--socket-timeout', '20', '--ffmpeg-location', FFMPEG, '--js-runtimes', `node:${process.execPath}`];
+  const base = ['--no-warnings', '--no-progress', '--no-config', '--socket-timeout', '20', '--concurrent-fragments', '4', '--ffmpeg-location', FFMPEG, '--js-runtimes', `node:${process.execPath}`];
   if (process.env.YTDLP_COOKIES) base.push('--cookies', process.env.YTDLP_COOKIES);
   return new Promise((resolve, reject) => {
     // "--" evita que un texto que empiece por guion se interprete como opción
@@ -96,7 +96,8 @@ async function runYtDlp(args, target, ms = 20 * 60_000) {
     p.stdout.on('data', (d) => out.push(d));
     p.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
     p.on('error', (e) => { clearTimeout(timer); reject(e); });
-    p.on('close', (c) => { clearTimeout(timer); if (c === 0) resolve(Buffer.concat(out).toString()); else reject(new Error(err.match(/ERROR: (.+)/)?.[1] || `yt-dlp ${c}`)); });
+    p.on('close', (c) => { clearTimeout(timer); // En una búsqueda, los resultados descartados dan código distinto de 0 aunque otro sí se descargue.
+      if (c === 0 || (partial && out.length)) resolve(Buffer.concat(out).toString()); else reject(new Error(err.match(/ERROR: (.+)/)?.[1] || `yt-dlp ${c}`)); });
   });
 }
 
@@ -106,19 +107,22 @@ async function withDir(fn) {
 }
 
 /** Descarga con yt-dlp a un archivo y lo deja en un formato que WhatsApp reproduce. */
-async function grab(target, { audio, maxSeconds }) {
+async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
+  // "scsearch6:..." busca y descarga el primer resultado válido en un solo proceso de yt-dlp.
+  const searching = /^(?:yt|sc)search\d*:/.test(target);
   return withDir(async (dir) => {
     const format = audio
       ? 'ba[ext=m4a][abr<=128]/ba[abr<=128]/ba/b'
       : 'bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=720]+ba/b[height<=720]/b';
     const out = await runYtDlp([
-      '-f', format, ...(audio ? [] : ['--merge-output-format', 'mp4']), '--no-playlist', '--playlist-items', '1',
-      '--max-filesize', audio ? '450M' : '95M', '--match-filters', `duration<=?${maxSeconds}`,
+      '-f', format, ...(audio ? [] : ['--merge-output-format', 'mp4']),
+      ...(searching ? ['--ignore-errors', '--max-downloads', '1'] : ['--no-playlist', '--playlist-items', '1']),
+      '--max-filesize', audio ? '450M' : '95M', '--match-filters', `duration<=?${maxSeconds} & duration>=?${minSeconds}`,
       '--no-simulate', '-j', '-o', path.join(dir, 'media.%(ext)s'),
-    ], target);
-    const info = out.trim() ? JSON.parse(out.trim().split('\n')[0]) : {};
+    ], target, { partial: searching });
+    const info = out.trim() ? JSON.parse(out.trim().split('\n').at(-1)) : {};
     const file = (await fs.readdir(dir)).find((f) => f.startsWith('media.') && !f.endsWith('.part'));
-    if (!file) throw new Error(`Supera las ${maxSeconds / 3600} horas permitidas o el límite de descarga.`);
+    if (!file) throw new Error(searching ? 'Sin resultados que se puedan descargar.' : `Supera las ${maxSeconds / 3600} horas permitidas o el límite de descarga.`);
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
     let output = dst;
@@ -132,7 +136,9 @@ async function grab(target, { audio, maxSeconds }) {
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
       const needsH264 = codecs.some((c) => !/^(avc|h264)/i.test(c));
-      await ffmpeg(['-i', src, ...(needsH264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', 'aac', '-movflags', '+faststart', dst]);
+      const audioCodecs = [info.acodec, ...(info.requested_formats || []).map((f) => f.acodec)].filter((c) => c && c !== 'none');
+      const copyAac = audioCodecs.length > 0 && audioCodecs.every((c) => /^(?:aac|mp4a)/i.test(c));
+      await ffmpeg(['-i', src, ...(needsH264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', copyAac ? 'copy' : 'aac', '-movflags', '+faststart', dst]);
     }
     if ((await fs.stat(output)).size > MAX_SEND_BYTES) {
       throw new Error(`El archivo supera el límite de envío de WhatsApp (${Math.floor(MAX_SEND_BYTES / MB)} MB). Prueba con un audio o video más corto.`);
@@ -155,28 +161,22 @@ function checkUrl(raw, site, label) {
 }
 
 // ---------- YouTube / música ----------
-async function search(prefix, query, maxSeconds, minSeconds = 0) {
-  const out = await runYtDlp(['--flat-playlist', '-j'], `${prefix}:${query}`, 60000);
+async function search(prefix, query, maxSeconds) {
+  const out = await runYtDlp(['--flat-playlist', '-j'], `${prefix}:${query}`, { ms: 60000 });
   return out.trim().split('\n').filter(Boolean).map((l) => JSON.parse(l))
-    .filter((e) => !e.duration || (e.duration <= maxSeconds && e.duration >= minSeconds))
+    .filter((e) => !e.duration || (e.duration <= maxSeconds))
     .map((e) => ({ url: e.webpage_url || e.url, title: e.title, author: e.channel || e.uploader }));
 }
 const isUrl = (q) => /^https?:\/\//i.test(q);
 const BLOCKED = /not a bot|sign in to confirm|login required/i;
 const friendly = (e) => (BLOCKED.test(e.message) ? 'YouTube bloquea las descargas desde este servidor.' : e.message);
 
-async function soundcloudAudio(query) {
-  let last = new Error('Sin resultados en SoundCloud');
-  // por debajo de 45 s suelen ser fragmentos de muestra
-  for (const c of await search('scsearch6', query, MAX_AUDIO_SECONDS, 45)) {
-    try {
-      const r = await grab(c.url, { audio: true, maxSeconds: MAX_AUDIO_SECONDS });
-      if (r.duration && r.duration < 45) continue;
-      return r;
-    } catch (e) { last = e; }
-  }
-  throw last;
-}
+// por debajo de 45 s suelen ser fragmentos de muestra
+const soundcloudAudio = (query) => grab(`scsearch6:${query}`, { audio: true, maxSeconds: MAX_AUDIO_SECONDS, minSeconds: 45 });
+
+// Si YouTube acaba de bloquear al servidor, no se vuelve a probar en cada canción.
+const YOUTUBE_RETRY_MS = 10 * 60_000;
+let youtubeBlockedUntil = 0;
 
 // Caché pequeña para no retener canciones largas en memoria.
 const audioCache = new Map();
@@ -216,13 +216,14 @@ export async function downloadYouTubeAudio(q) {
 
 async function downloadYouTubeAudioRaw(q) {
   let query = q; let error;
+  const target = isUrl(q) ? checkUrl(q, 'youtube', 'YouTube') : `ytsearch1:${q}`;
   try {
-    const candidates = isUrl(q) ? [{ url: checkUrl(q, 'youtube', 'YouTube') }] : (await search('ytsearch1', q, MAX_AUDIO_SECONDS)).slice(0, 1);
-    if (!candidates.length) throw new Error(`Sin resultados para "${q}"`);
-    return await grab(candidates[0].url, { audio: true, maxSeconds: MAX_AUDIO_SECONDS });
+    if (Date.now() < youtubeBlockedUntil) throw new Error('Sign in to confirm you are not a bot');
+    return await grab(target, { audio: true, maxSeconds: MAX_AUDIO_SECONDS });
   } catch (e) {
     error = e;
-    if (isUrl(q) && !BLOCKED.test(e.message)) throw e;
+    if (BLOCKED.test(e.message)) { if (Date.now() >= youtubeBlockedUntil) youtubeBlockedUntil = Date.now() + YOUTUBE_RETRY_MS; }
+    else if (isUrl(q)) throw e;
   }
   if (isUrl(q)) {
     const d = await fetchJSON(`https://www.youtube.com/oembed?url=${encodeURIComponent(q)}&format=json`).catch(() => null);
@@ -238,7 +239,10 @@ export async function downloadYouTubeVideo(q) {
   if (!urls.length) throw new Error(`Sin resultados de menos de ${MAX_VIDEO_SECONDS / 60} min para "${q}"`);
   let last;
   for (const url of urls) {
-    try { return await grab(url, { audio: false, maxSeconds: MAX_VIDEO_SECONDS }); } catch (e) { last = e; }
+    try { return await grab(url, { audio: false, maxSeconds: MAX_VIDEO_SECONDS }); } catch (e) {
+      last = e;
+      if (BLOCKED.test(e.message)) break; // los demás resultados fallarían igual
+    }
   }
   throw new Error(friendly(last));
 }
