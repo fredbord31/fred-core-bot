@@ -29,11 +29,10 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 
 ## 🔑 Código de vinculación
 El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando tú lo solicitas**: cada código nuevo anula el anterior y, si se piden muchos, WhatsApp bloquea el número un rato.
-1. Abre la página del bot, toca **Entrar como propietario** y, tras confirmar el acceso, toca **Pedir código**. Tu enlace privado anterior también funciona.
-2. En WhatsApp: **Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono** y escribe el código.
-3. La página avisa cuando el bot queda conectado.
-
-La clave no está en el código, solo su huella SHA-256. Para usar otra: `LINK_KEY_SHA256=$(printf %s "tu-clave-larga" | sha256sum | cut -d' ' -f1)`.
+1. Abre la página del bot, entra como propietario e indica el número con código de país.
+2. Toca **Pedir código y hacer principal**. Solo la sesión autenticada del propietario puede ver el estado o solicitar códigos.
+3. En ese teléfono: **Dispositivos vinculados → Vincular un dispositivo → Vincular con el número de teléfono** y escribe el código.
+4. Al conectarse, ese número pasa a ser el bot principal y el principal anterior queda como subbot.
 
 ⚠️ Ten **una sola copia** del bot encendida por número.
 
@@ -45,9 +44,9 @@ La clave no está en el código, solo su huella SHA-256. Para usar otra: `LINK_K
 ## 🎧 Descargas (con fuentes de respaldo automáticas)
 | Comando | Qué hace |
 |---|---|
-| `.play <canción o enlace>` | Audio completo con ficha (artista, álbum, género, año) |
+| `.play <canción o enlace>` | Envía el audio primero y luego la ficha (artista, álbum, género, año) |
 | `.ytmp3` | Solo audio de YouTube |
-| `.yt` / `.ytmp4` | Video de YouTube (máx. 10 min) |
+| `.yt` / `.ytmp4` | Video de YouTube (máx. 3 h, sujeto al límite de tamaño de WhatsApp) |
 | `.tiktok <enlace>` | TikTok sin marca de agua |
 | `.instagram <enlace>` | Reel/foto de Instagram |
 | `.facebook <enlace>` | Video de Facebook |
@@ -57,7 +56,11 @@ La clave no está en el código, solo su huella SHA-256. Para usar otra: `LINK_K
 | `.lyrics artista - canción` | Letra |
 | `.cover <canción>` | Portada del álbum |
 
-Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
+Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. Los audios y videos admiten hasta 3 horas; el archivo final debe caber en el límite de envío de WhatsApp (90 MB). Los audios AAC se envían sin recodificarlos cuando es posible y las canciones pequeñas se guardan en una caché acotada. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
+
+## 🎮 Menú y juegos web
+- `.menu2` envía el enlace al menú web con buscador, categorías y comandos copiables.
+- `.juegos` y `.ajedrez` incluyen el acceso al centro web de juegos; la página ofrece ajedrez contra la IA con cuatro dificultades, tres en raya, memoria y adivina el número.
 
 ## ▶️ Ejecutar
 ```bash
@@ -69,7 +72,7 @@ npm start
 - IA: pon `GROQ_API_KEY` para respuestas rápidas; sin clave usa IA gratuita (con límite).
 
 ## ⚙️ Variables (ver env.example)
-`BOT_PREFIX`, `OWNER_JID_NUMBER`, `PAIRING_PHONE`, `GROQ_API_KEY`, `YTDLP_BIN`, `YTDLP_COOKIES`, `DATA_DIR`, `AUTH_DIR`, `LINK_KEY_SHA256`, `PORT`
+`BOT_PREFIX`, `OWNER_JID_NUMBER`, `PAIRING_PHONE`, `GROQ_API_KEY`, `YTDLP_BIN`, `YTDLP_COOKIES`, `DATA_DIR`, `AUTH_DIR`, `BOT_WEB_URL`, `PORT`
 
 ## 📂 Estructura
 - `src/index.js` — conexión, prefijos, menú, detección de owner, subbots

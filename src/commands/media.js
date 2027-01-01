@@ -1,4 +1,4 @@
-import { downloadYouTubeAudio, downloadYouTubeVideo, downloadTikTok, downloadInstagram, downloadFacebook, downloadTwitter, downloadMediaFire, downloadSpotify, fetchJSON } from '../lib/downloaders.js';
+import { downloadYouTubeAudio, downloadYouTubeVideo, downloadTikTok, downloadInstagram, downloadFacebook, downloadTwitter, downloadMediaFire, downloadSpotify, fetchJSON, MAX_VIDEO_SECONDS } from '../lib/downloaders.js';
 
 const getJSONLocal = fetchJSON;
 export { getJSONLocal as getJSON };
@@ -6,6 +6,7 @@ export { getJSONLocal as getJSON };
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
 const fmtTime = (s) => { s = Math.round(Number(s) || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const isUrl = (q) => /^https?:\/\//i.test(q);
 
 async function artistInfo(query, strict = false) {
   try {
@@ -22,21 +23,14 @@ const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
-  // La descarga y la ficha (portada iTunes) van en paralelo
+  await text(ctx, `🎧 Buscando y preparando *${q}*…`);
   const dlP = downloadYouTubeAudio(q);
-  const quickP = artistInfo(q).catch(() => null);
-  const quick = await quickP;
-  const dlSafe = dlP.catch((e) => ({ error: e }));
-  // Ficha con portada en cuanto hay datos, antes del audio
-  const card = (t, a, al, d, cover) => {
-    const lines = [`🎵 *${t}*`, `🎤 Artista: *${a}*`, al ? `💿 Álbum: ${al}` : null, d ? `⏱️ Duración: ${d}` : null].filter(Boolean);
-    return { caption: frame('REPRODUCIENDO', lines), cover };
-  };
-  const first = card(quick?.title || q, quick?.artist || 'Buscando…', quick?.album, null, quick?.cover);
-  if (first.cover) { try { await reply(ctx, { image: { url: first.cover }, caption: first.caption }); } catch { await text(ctx, first.caption); } }
-  else await text(ctx, first.caption);
-  const dl = await dlSafe;
-  if (dl.error) return text(ctx, `❌ No pude descargar "${q}". Prueba con otro nombre o con el enlace de YouTube.`);
+  const quickP = isUrl(q) ? Promise.resolve(null) : artistInfo(q).catch(() => null);
+  let dl;
+  try { dl = await dlP; } catch (e) {
+    console.error('play audio fallo:', e?.message);
+    return text(ctx, `❌ No pude descargar "${q}". ${e?.message || 'Prueba con otro nombre o con el enlace de YouTube.'}`);
+  }
   const baseTitle = dl.title || q;
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
   const fileName = `${clean || 'cancion'}.m4a`.slice(0, 80);
@@ -46,14 +40,21 @@ async function play(ctx) {
     try { await reply(ctx, { document: dl.buffer, mimetype: 'audio/mp4', fileName }); }
     catch (e2) { console.error('play documento fallo:', e2?.message); await text(ctx, '❌ No pude enviar el audio de "' + clean + '". Prueba otra canción.'); }
   }
-  if (!quick?.cover && dl.thumb) {
-    try { await reply(ctx, { image: { url: dl.thumb }, caption: frame('REPRODUCIENDO', [`🎵 *${clean}*`, `🎤 Artista: *${dl.author || 'Desconocido'}*`, `⏱️ Duración: ${fmtTime(dl.duration)}`]) }); } catch {}
+  const quick = await quickP;
+  const title = quick?.title || clean;
+  const artist = quick?.artist || dl.author || 'Desconocido';
+  const cover = quick?.cover || dl.thumb;
+  if (cover) {
+    try { await reply(ctx, { image: { url: cover }, caption: frame('REPRODUCIENDO', [
+      `🎵 *${title}*`, `🎤 Artista: *${artist}*`, quick?.album ? `💿 Álbum: ${quick.album}` : null,
+      dl.duration ? `⏱️ Duración: ${fmtTime(dl.duration)}` : null,
+    ].filter(Boolean)) }); } catch {}
   }
 }
 
 async function ytVideo(ctx) {
   const q = ctx.args.join(' ').trim();
-  if (!q) return text(ctx, '🎬 *Uso:* *.yt nombre o enlace*\nEjemplo: .yt MrBeast nuevo video\nMáximo 10 minutos.');
+  if (!q) return text(ctx, `🎬 *Uso:* *.yt nombre o enlace*\nEjemplo: .yt MrBeast nuevo video\nMáximo ${MAX_VIDEO_SECONDS / 3600} horas; sujeto al límite de tamaño de WhatsApp.`);
   await text(ctx, `🎬 Buscando y descargando *${q}*…`);
   const dl = await downloadYouTubeVideo(q);
   await reply(ctx, { video: dl.buffer, caption: `🎬 ${dl.title || 'Video de YouTube'}`, mimetype: 'video/mp4' });

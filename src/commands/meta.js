@@ -16,8 +16,8 @@ export const CATALOG = [
   ['MÚSICA Y DESCARGAS', '🎧', [
     ['play', 'Reproduce y descarga una canción: .play Peso Pluma - Ella Baila'],
     ['ytmp3', 'Descarga solo el audio de un video de YouTube o enlace'],
-    ['yt', 'Descarga un video de YouTube (máx. 10 min): .yt bad bunny'],
-    ['ytmp4', 'Igual que .yt (video MP4)'],
+    ['yt', 'Descarga un video de YouTube (máx. 3 horas; sujeto al tamaño): .yt bad bunny'],
+    ['ytmp4', 'Igual que .yt (video MP4, máx. 3 horas)'],
     ['tiktok', 'Descarga TikTok sin marca: .tiktok <enlace>'],
     ['instagram', 'Descarga Reels/fotos de Instagram: .instagram <enlace>'],
     ['facebook', 'Descarga un video de Facebook: .facebook <enlace>'],
@@ -145,6 +145,7 @@ export const CATALOG = [
     ['denoise', 'Quitar ruido al audio'],
   ]],
   ['UTILIDADES', '🛠️', [
+    ['menu2', 'Abrir el menú web con buscador y categorías'],
     ['ping', 'Velocidad de respuesta del bot'],
     ['runtime', 'Tiempo que lleva encendido'],
     ['system', 'Uso de RAM y plataforma'],
@@ -283,9 +284,9 @@ export const FIND_CMD = Object.fromEntries(
 
 // Ejemplo detallado para .help <comando>
 export const HELP_EXAMPLES = {
-  play: 'Ejemplo:\n• .play Peso Pluma - Ella Baila\n• .play https://youtu.be/... (enlace directo)\nDescarga el audio completo y manda la ficha con artista, álbum y duración.',
-  ytmp3: 'Ejemplo: .ytmp3 https://youtube.com/watch?v=... o .ytmp3 nombre de la canción',
-  yt: 'Ejemplo:\n• .yt lofi beats\n• .yt https://youtu.be/...\nMáximo 10 minutos.',
+  play: 'Ejemplo:\n• .play Peso Pluma - Ella Baila\n• .play https://youtu.be/... (enlace directo)\nEnvía el audio en cuanto termina la descarga; admite audio de hasta 3 horas si cabe en el límite de WhatsApp.',
+  ytmp3: 'Ejemplo: .ytmp3 https://youtube.com/watch?v=... o .ytmp3 nombre de la canción\nMáximo 3 horas; el archivo final debe caber en WhatsApp.',
+  yt: 'Ejemplo:\n• .yt lofi beats\n• .yt https://youtu.be/...\nMáximo 3 horas; el archivo final debe caber en WhatsApp.',
   tiktok: 'Ejemplo: .tiktok https://www.tiktok.com/@user/video/123…\nDescarga sin marca de agua.',
   instagram: 'Ejemplo: .instagram https://www.instagram.com/reel/…',
   facebook: 'Ejemplo: .facebook https://www.facebook.com/…/videos/…',

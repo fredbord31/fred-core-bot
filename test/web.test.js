@@ -4,20 +4,20 @@ import crypto from 'node:crypto';
 import { once } from 'node:events';
 import { startWeb } from '../src/web.js';
 
-test('el código solo se entrega con la clave correcta', async (t) => {
+test('una clave de enlace antigua no sustituye el acceso de propietario', async (t) => {
   let asked = 0;
   const server = startWeb({
-    port: 0, keyHash: crypto.createHash('sha256').update('clave').digest('hex'),
-    getState: () => ({ status: 'idle', code: asked ? { code: 'ABCD-1234' } : null }), requestCode: async () => { asked += 1; },
+    port: 0, getState: () => ({ status: 'idle' }), requestCode: async () => { asked += 1; },
   });
   await once(server, 'listening');
   t.after(() => server.close());
-  const call = (path, method, key) => fetch(`http://127.0.0.1:${server.address().port}${path}`, { method, headers: key ? { 'x-link-key': key } : {} });
-  assert.equal((await call('/api/codigo', 'POST')).status, 401);
-  assert.equal((await call('/api/codigo', 'POST', 'otra')).status, 401);
-  assert.equal((await call('/api/estado', 'GET')).status, 401);
+  const call = (path, method, key) => fetch(`http://127.0.0.1:${server.address().port}${path}`, {
+    method, headers: { ...(key ? { 'x-link-key': key } : {}), 'Content-Type': 'application/json' },
+    body: method === 'POST' ? JSON.stringify({ phone: '393927483420' }) : undefined,
+  });
+  assert.equal((await call('/api/codigo', 'POST', 'clave')).status, 401);
+  assert.equal((await call('/api/estado', 'GET', 'clave')).status, 401);
   assert.equal(asked, 0);
-  assert.equal((await (await call('/api/codigo', 'POST', 'clave')).json()).code.code, 'ABCD-1234');
   assert.deepEqual(await (await call('/health', 'GET')).json(), { ok: true, whatsapp: 'idle' });
 });
 
@@ -25,9 +25,9 @@ test('el propietario puede pedir un código sin enlace y un visitante no puede v
   const origin = 'https://fred-core-bot.vibekit.page';
   let asked = 0, challenge;
   const server = startWeb({
-    port: 0, keyHash: '', ownerOrigin: origin,
-    getState: () => ({ status: 'idle', code: asked ? { code: 'ABCD1234' } : null }),
-    requestCode: async () => { asked++; },
+    port: 0, ownerOrigin: origin,
+    getState: (phone) => ({ status: 'idle', phone: phone || '393927483420', code: asked ? { code: 'ABCD1234' } : null }),
+    requestCode: async (phone) => { asked++; assert.equal(phone, '393927483420'); },
     async redeemOwner(code, verifier) {
       assert.equal(crypto.createHash('sha256').update(verifier).digest('base64url'), challenge);
       return { owner: code === 'test-owner' };
@@ -55,9 +55,12 @@ test('el propietario puede pedir un código sin enlace y un visitante no puede v
   assert.equal((await call('/api/codigo', { method: 'POST', headers: { origin } })).status, 401);
   assert.equal((await call('/api/codigo', { method: 'POST', headers: { origin: 'https://otro.example', cookie: ownerCookie } })).status, 403);
   assert.equal(asked, 0);
-  const code = await call('/api/codigo', { method: 'POST', headers: { origin, cookie: ownerCookie } });
+  const invalid = await call('/api/codigo', { method: 'POST', headers: { origin, cookie: ownerCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: 'abc' }) });
+  assert.equal(invalid.status, 400);
+  assert.equal(asked, 0);
+  const code = await call('/api/codigo', { method: 'POST', headers: { origin, cookie: ownerCookie, 'Content-Type': 'application/json' }, body: JSON.stringify({ phone: '+39 392 748 3420' }) });
   assert.equal(code.status, 200);
-  assert.equal((await code.json()).code.code, 'ABCD1234');
+  assert.equal((await code.json()).phone, '393927483420');
   assert.equal((await call('/api/estado')).status, 401);
   assert.equal((await call('/api/estado', { headers: { cookie: ownerCookie } })).status, 200);
   assert.equal(asked, 1);

@@ -1,13 +1,10 @@
 // Página para vincular el bot desde el móvil y ver si está conectado.
 // La clave viaja en una cabecera (en el enlace va tras "#", que el navegador no envía al servidor).
 import http from 'node:http';
-import crypto from 'node:crypto';
 import { PairingError } from './lib/pairing.js';
 import { createOwnerAccess } from './lib/owner-access.js';
 import { GAMES_PAGE } from './games-page.js';
 import { MENU2_PAGE } from './menu2-page.js';
-
-const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
 const PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
@@ -20,26 +17,32 @@ main{max-width:460px;margin:0 auto;padding:32px 20px}h1{font-size:24px;margin:0 
 section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px;margin:20px 0}
 #code{font:700 38px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.04em;text-align:center;margin:4px 0;color:var(--ink);user-select:all}
 #left{text-align:center;margin:0}button,#owner-link{width:100%;min-height:52px;border:0;border-radius:12px;background:var(--acc);color:#fff;font:600 17px system-ui;cursor:pointer}
+input{width:100%;min-height:50px;margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink);font:17px system-ui}
 #owner-link{display:flex;align-items:center;justify-content:center;text-decoration:none;text-align:center;padding:8px}
 @media(prefers-color-scheme:dark){button,#owner-link{color:#06150d}}button:disabled{opacity:.5;cursor:default}button:focus-visible,#owner-link:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
 #msg{margin:14px 0 0}#msg.bad{color:var(--bad)}ol{padding-left:22px;margin:0}li{margin:0 0 8px}[hidden]{display:none}
 </style></head><body><main><h1>Fred Core Bot</h1><p id="state" role="status">Comprobando acceso…</p>
 <section id="access"><p>Entra con tu cuenta de propietario para pedir el código temporal de vinculación.</p><a id="owner-link" href="/owner/acceso" target="_top">Entrar como propietario</a></section>
-<section id="pair" hidden><div id="box" hidden><p id="code"></p><p id="left"></p><br></div>
-<button id="go">Pedir código</button><p id="msg" role="alert"></p></section>
-<section id="how" hidden><ol><li>Pide el código temporal solo cuando la persona titular esté lista.</li><li>En su propio WhatsApp, la persona titular abre <b>Dispositivos vinculados</b> y toca <b>Vincular un dispositivo</b>.</li>
+<section id="pair" hidden><p>El número que vincules aquí pasará a ser el bot principal al conectarse. El principal actual quedará como subbot.</p>
+<label for="phone">Número de WhatsApp con código de país</label><input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+393927483420">
+<button id="go">Pedir código y hacer principal</button><p id="msg" role="alert"></p><div id="box" hidden><p id="code"></p><p id="left"></p><br></div></section>
+<section id="how" hidden><ol><li>Pide el código temporal solo cuando la persona titular esté lista.</li><li>En ese teléfono, abre <b>Dispositivos vinculados</b> y toca <b>Vincular un dispositivo</b>.</li>
 <li>Elige <b>Vincular con el número de teléfono</b> y escribe el código antes de que caduque.</li></ol></section></main><script>
-const $=(i)=>document.getElementById(i),key=location.hash.slice(1);let exp=0,busy=false,blocked=0;
-const api=async(p,m='GET')=>{const r=await fetch(p,{method:m,headers:key?{'x-link-key':key}:{},cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.error||'Error '+r.status),d,{status:r.status});return d};
+const $=(i)=>document.getElementById(i);let exp=0,busy=false,blocked=0,codePhone='',blockedPhone='';
+const api=async(p,m='GET',body)=>{const r=await fetch(p,{method:m,headers:body?{'Content-Type':'application/json'}:{},body:body?JSON.stringify(body):undefined,cache:'no-store'});const d=await r.json().catch(()=>({}));if(!r.ok)throw Object.assign(new Error(d.error||'Error '+r.status),d,{status:r.status});return d};
 function showError(e){$('state').textContent=e.message;if(e.status===401||e.status===403){$('access').hidden=false;$('pair').hidden=$('how').hidden=true;exp=0;$('code').textContent='';tick()}}
 const say=(t,bad)=>{$('msg').textContent=t||'';$('msg').className=bad?'bad':''};
 const hour=(t)=>new Date(t).toLocaleTimeString('es',{hour:'2-digit',minute:'2-digit'});
-function show(d){$('access').hidden=true;const on=d.status==='online';$('state').textContent=on?'Conectado a WhatsApp como +'+d.number+'.':d.linked?'Vinculado. Conectando con WhatsApp…':'Sin vincular. Número: +'+d.phone;
-$('pair').hidden=$('how').hidden=on||d.linked;blocked=d.blockedUntil||0;if(d.code){$('code').textContent=d.code.code;exp=d.code.expiresAt}else exp=0;tick()}
-function tick(){const s=Math.ceil((exp-Date.now())/1000);$('box').hidden=s<=0;if(s>0)$('left').textContent='Válido '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
-$('go').disabled=busy||s>0||blocked>Date.now();$('go').textContent=busy?'Pidiendo código…':'Pedir código'}
+function show(d){$('access').hidden=true;$('pair').hidden=$('how').hidden=false;
+if(d.pendingPrimary)$('state').textContent='Esperando que +'+d.phone+' se conecte. Después será el bot principal; el actual (+'+d.primaryPhone+') quedará como subbot.';
+else if(d.status==='online')$('state').textContent='Bot principal conectado como +'+d.phone+'.';
+else $('state').textContent='Bot principal: +'+d.primaryPhone+'. Número seleccionado: +'+d.phone+' ('+(d.linked?'conectando':'sin vincular')+').';
+blocked=d.blockedUntil||0;blockedPhone=blocked?d.phone:'';if(d.code){$('code').textContent=d.code.code;exp=d.code.expiresAt;codePhone=d.phone}else{exp=0;codePhone=''}tick()}
+function tick(){const phone=$('phone').value.replace(/\D/g,'');const s=phone===codePhone?Math.ceil((exp-Date.now())/1000):0;const cooling=phone===blockedPhone&&blocked>Date.now();
+$('box').hidden=s<=0;if(s>0)$('left').textContent='Válido '+Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+$('go').disabled=busy||s>0||cooling;$('go').textContent=busy?'Pidiendo código…':'Pedir código y hacer principal'}
 async function poll(){try{show(await api('/api/estado'))}catch(e){showError(e)}}
-$('go').onclick=async()=>{busy=true;say('');tick();try{show(await api('/api/codigo','POST'))}catch(e){if(e.status===401||e.status===403)showError(e);blocked=e.retryAt||0;say(e.message+(e.retryAt?' Podrás pedirlo a las '+hour(e.retryAt)+'.':''),true)}busy=false;tick()};
+$('go').onclick=async()=>{busy=true;say('');tick();try{show(await api('/api/codigo','POST',{phone:$('phone').value}))}catch(e){if(e.status===401||e.status===403)showError(e);blocked=e.retryAt||0;blockedPhone=blocked?$('phone').value.replace(/\D/g,''):'';say(e.message+(e.retryAt?' Podrás pedirlo a las '+hour(e.retryAt)+'.':''),true)}busy=false;tick()};
 setInterval(tick,1000);setInterval(poll,4000);poll();
 </script></body></html>`;
 
@@ -51,10 +54,8 @@ if(!r.ok){const d=await r.json();throw new Error(d.error||'No se pudo confirmar 
 catch(e){document.getElementById('result').textContent=e.message;document.getElementById('back').hidden=false}})();
 </script></html>`;
 
-export function startWeb({ port, keyHash, getState, requestCode, ownerOrigin = new URL(process.env.VIBEKIT_APP_URL || 'https://fred-core-bot.vibekit.page').origin, redeemOwner }) {
+export function startWeb({ port, getState, requestCode, ownerOrigin = new URL(process.env.VIBEKIT_APP_URL || 'https://fred-core-bot.vibekit.page').origin, redeemOwner }) {
   const owner = createOwnerAccess({ origin: ownerOrigin, redeemOwner });
-  const expected = Buffer.from(keyHash, 'hex');
-  const hasLink = (req) => expected.length === 32 && crypto.timingSafeEqual(sha(req.headers['x-link-key'] || ''), expected);
   const json = (res, code, body) => {
     res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(body));
@@ -82,12 +83,21 @@ export function startWeb({ port, keyHash, getState, requestCode, ownerOrigin = n
         return res.end(pathname === '/' ? PAGE : OWNER_RETURN);
       }
       if (pathname.startsWith('/api/')) {
-        const legacy = hasLink(req);
-        if (!legacy && !owner.signedIn(req)) return json(res, 401, { error: 'Entra como propietario para ver y pedir el código.' });
+        if (!owner.signedIn(req)) return json(res, 401, { error: 'Entra como propietario para ver y pedir el código.' });
         if (req.method === 'GET' && pathname === '/api/estado') return json(res, 200, getState());
         if (req.method === 'POST' && pathname === '/api/codigo') {
-          if (!legacy && !owner.sameOrigin(req)) return json(res, 403, { error: 'Abre Fred Core Bot en su propia pestaña para pedir el código.' });
-          await requestCode(); return json(res, 200, getState());
+          if (!owner.sameOrigin(req)) return json(res, 403, { error: 'Abre Fred Core Bot en su propia pestaña para pedir el código.' });
+          let body = '';
+          for await (const chunk of req) {
+            body += chunk;
+            if (body.length > 1024) return json(res, 413, { error: 'Solicitud demasiado larga.' });
+          }
+          let phone;
+          try { ({ phone } = JSON.parse(body)); } catch { return json(res, 400, { error: 'Indica un número de teléfono válido.' }); }
+          if (typeof phone !== 'string' || !/^\+?[\d\s()-]+$/.test(phone) || !/^[1-9]\d{7,14}$/.test(phone.replace(/\D/g, ''))) {
+            return json(res, 400, { error: 'Indica un número válido con código de país.' });
+          }
+          await requestCode(phone.replace(/\D/g, '')); return json(res, 200, getState(phone.replace(/\D/g, '')));
         }
       }
       return json(res, 404, { error: 'No existe.' });
