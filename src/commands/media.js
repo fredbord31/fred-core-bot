@@ -34,7 +34,15 @@ async function play(ctx) {
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
   react(ctx, '⏳'); // sin mensajes antes del audio
   const dlP = downloadYouTubeAudio(q);
-  const quickP = isUrl(q) ? Promise.resolve(null) : artistInfo(q).catch(() => null);
+  // La ficha sale primero: con los datos del catálogo si los hay, mientras se descarga el audio.
+  const card = async (info) => {
+    if (!info.cover) return false;
+    return reply(ctx, { image: { url: info.cover }, caption: frame('REPRODUCIENDO', [
+      `🎵 *${info.title}*`, `🎤 Artista: *${info.artist || 'Desconocido'}*`, info.album ? `💿 Álbum: ${info.album}` : null,
+      info.duration ? `⏱️ Duración: ${fmtTime(info.duration)}` : null,
+    ].filter(Boolean)) }).then(() => true, () => false);
+  };
+  const cardP = isUrl(q) ? Promise.resolve(false) : artistInfo(q).then((found) => !!found && card(found)).catch(() => false);
   let dl;
   try { dl = await dlP; } catch (e) {
     console.error('play audio fallo:', e?.message);
@@ -44,21 +52,13 @@ async function play(ctx) {
   const clean = baseTitle.replace(/\(.*?\)|\[.*?\]|official|video|oficial|audio|letra|- topic/gi, ' ').replace(/\s+/g, ' ').trim();
   const mimetype = dl.mimetype || 'audio/mp4';
   const fileName = `${(clean || 'cancion').slice(0, 75)}.${dl.ext || 'm4a'}`;
+  // sin datos del catálogo (p. ej. un enlace), la ficha sale de la descarga, también antes del audio
+  if (!(await cardP)) await card({ title: clean, artist: dl.author, cover: dl.thumb, duration: dl.duration });
   try { await reply(ctx, { audio: dl.buffer, mimetype, fileName }); }
   catch (e1) {
     console.error('play audio fallo:', e1?.message);
     try { await reply(ctx, { document: dl.buffer, mimetype, fileName }); }
     catch (e2) { console.error('play documento fallo:', e2?.message); await text(ctx, '❌ No pude enviar el audio de "' + clean + '". Prueba otra canción.'); }
-  }
-  const quick = await quickP;
-  const title = quick?.title || clean;
-  const artist = quick?.artist || dl.author || 'Desconocido';
-  const cover = quick?.cover || dl.thumb;
-  if (cover) {
-    try { await reply(ctx, { image: { url: cover }, caption: frame('REPRODUCIENDO', [
-      `🎵 *${title}*`, `🎤 Artista: *${artist}*`, quick?.album ? `💿 Álbum: ${quick.album}` : null,
-      dl.duration ? `⏱️ Duración: ${fmtTime(dl.duration)}` : null,
-    ].filter(Boolean)) }); } catch {}
   }
 }
 
