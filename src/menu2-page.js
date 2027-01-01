@@ -13,6 +13,18 @@ const CATS = [
     ['#mute @persona', 'Silencia a una persona y borra sus mensajes'], ['#unmute @persona', 'Quita el silencio a una persona']] },
 ];
 const ALL = CATS.flatMap((c) => c.cmds.map(([cmd, d]) => ({ cmd, d, cat: c.name })));
+
+// Texto del menú completo para WhatsApp (un solo mensaje)
+export function menu2Text() {
+  const out = ['🎮 *MENÚ COMPLETO*', ''];
+  for (const c of CATS) {
+    out.push(`*${c.name.slice(5).toUpperCase()}*`);
+    for (const [cmd, d] of c.cmds) out.push(`• *${cmd}* — ${d}`);
+    out.push('');
+  }
+  out.push('Escribe el comando tal cual para usarlo.');
+  return out.join('\n');
+}
 const data = JSON.stringify({ CATS, ALL }).replace(/</g, '\\u003c');
 
 export const MENU2_PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">

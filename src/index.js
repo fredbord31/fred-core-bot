@@ -1,7 +1,7 @@
 import makeWASocket, {
-  useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
   Browsers, downloadMediaMessage, makeCacheableSignalKeyStore,
 } from '@whiskeysockets/baileys';
+import { menu2Text } from './menu2-page.js';
 import pino from 'pino';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -170,7 +170,7 @@ async function handleMessage(bot, sock, m) {
     await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
   }
   if (cmd === 'menu') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
-  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: '🎮 *Menú completo en la web*\nToca este enlace para ver todos los comandos por categoría:\nhttps://fred-core-bot.vibekit.page/menu2' }, { quoted: m }); return; }
+  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: menu2Text() }, { quoted: m }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
     if (!q) { await sendMenu(sock, jid, m, p, [], { userName, isSuperOwner }); return; }
