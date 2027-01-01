@@ -1,4 +1,5 @@
 import makeWASocket, {
+  useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
   Browsers, downloadMediaMessage, makeCacheableSignalKeyStore,
 } from '@whiskeysockets/baileys';
 import { menu2Text } from './menu2-page.js';
