@@ -1,8 +1,11 @@
 import tls from 'node:tls';
 import figlet from 'figlet';
 import fs from 'node:fs/promises';
+import path from 'node:path';
+import crypto from 'node:crypto';
 
-import { text, reply, getJSON, getBuffer, ffmpeg, withTmp, mediaOf } from '../lib/h.js';
+import { text, reply, getJSON, getBuffer, ffmpeg, withTmp, mediaOf, user } from '../lib/h.js';
+import { DATA_DIR } from '../paths.js';
 
 
 const host = (s = '') => s.replace(/^https?:\/\//, '').split('/')[0];
@@ -28,6 +31,82 @@ async function toimg(ctx) {
   });
   await reply(ctx, { image: out, caption: '🖼️ Listo' });
 }
+const audioDir = (num) => path.join(DATA_DIR, 'sticker-audio', num);
+const audioPath = (num, id) => path.join(audioDir(num), `${id}.audio`);
+const cleanName = (s) => String(s || '').replace(/[\r\n*]/g, ' ').trim().slice(0, 40);
+const MAX_SAVED_AUDIO_BYTES = 25 * 1024 * 1024;
+const MAX_SAVED_AUDIO_ITEMS = 20;
+async function saveStickerAudio(ctx) {
+  const media = await mediaOf(ctx);
+  if (!media?.msg.audioMessage) return text(ctx, 'Responde a un audio con *.guardarudio nombre* para guardarlo en tu lista.');
+  if (media.buffer.length > MAX_SAVED_AUDIO_BYTES) return text(ctx, 'Ese audio supera el límite de guardado de 25 MB.');
+  const u = user(ctx);
+  u.stickerSounds ??= [];
+  if (u.stickerSounds.length >= MAX_SAVED_AUDIO_ITEMS || u.stickerSounds.reduce((sum, item) => sum + (item.bytes || 0), 0) + media.buffer.length > MAX_SAVED_AUDIO_BYTES) {
+    return text(ctx, 'Tu lista alcanzó el límite de almacenamiento. Borra audios con *.audios borrar número* antes de guardar más.');
+  }
+  const id = crypto.randomUUID();
+  const name = cleanName(ctx.args.join(' ')) || `Audio ${u.stickerSounds.length + 1}`;
+  await fs.mkdir(audioDir(ctx.senderNum), { recursive: true });
+  await fs.writeFile(audioPath(ctx.senderNum, id), media.buffer, { flag: 'wx' });
+  u.stickerSounds.push({ id, name, bytes: media.buffer.length, createdAt: Date.now() });
+  await ctx.saveDB(ctx.db);
+  return text(ctx, `🔊 Guardé *${name}* (#${u.stickerSounds.length}). Úsalo con *.sa número* sobre una foto.`);
+}
+async function stickerAudios(ctx) {
+  const u = user(ctx);
+  u.stickerSounds ??= [];
+  const action = (ctx.args[0] || '').toLowerCase();
+  if (action === 'borrar') {
+    const index = Number(ctx.args[1]) - 1;
+    if (!Number.isInteger(index) || !u.stickerSounds[index]) return text(ctx, 'Uso: *.audios borrar número*');
+    const [removed] = u.stickerSounds.splice(index, 1);
+    await fs.unlink(audioPath(ctx.senderNum, removed.id)).catch((error) => {
+      if (error.code !== 'ENOENT') throw error;
+    });
+    await ctx.saveDB(ctx.db);
+    return text(ctx, `🗑️ Eliminé el audio *${removed.name}*.`);
+  }
+  if (!u.stickerSounds.length) return text(ctx, 'No guardaste audios. Responde a uno con *.guardarudio nombre*.');
+  return text(ctx, `🔊 *TUS AUDIOS*\n${u.stickerSounds.map((item, index) => `${index + 1}. ${item.name}`).join('\n')}\n\nBorrar: *.audios borrar número* · Sticker: envía o responde a una foto con *.sa número*`);
+}
+async function soundSticker(ctx) {
+  const media = await mediaOf(ctx);
+  if (!media || !(media.msg.imageMessage || media.msg.videoMessage)) return text(ctx, 'Envía o responde a una foto con *.sa número* para crear un sticker con sonido.');
+  const u = user(ctx);
+  u.stickerSounds ??= [];
+  if (!u.stickerSounds.length) return text(ctx, 'Primero guarda un audio: responde a uno con *.guardarudio nombre*.');
+  const requested = Number(ctx.args[0]);
+  const index = ctx.args.length ? requested - 1 : (u.stickerSounds.length === 1 ? 0 : -1);
+  const sound = u.stickerSounds[index];
+  if (!sound) return text(ctx, `Elige un audio con *.sa número*.\n${u.stickerSounds.map((item, i) => `${i + 1}. ${item.name}`).join('\n')}`);
+  const audioFile = audioPath(ctx.senderNum, sound.id);
+  const saved = await fs.readFile(audioFile).catch((error) => {
+    if (error.code === 'ENOENT') return null;
+    throw error;
+  });
+  if (!saved) {
+    u.stickerSounds.splice(index, 1);
+    await ctx.saveDB(ctx.db);
+    return text(ctx, 'No encontré ese audio guardado. Se quitó de la lista; vuelve a guardarlo.');
+  }
+  const video = !!media.msg.videoMessage;
+  const vf = 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=0x00000000,format=rgba';
+  const sticker = await withTmp(media.buffer, video ? 'mp4' : 'img', async (file) => {
+    const out = `${file}.webp`;
+    await ffmpeg(video
+      ? ['-i', file, '-t', '6', '-vf', `fps=12,${vf}`, '-loop', '0', '-c:v', 'libwebp', '-quality', '50', '-an', out]
+      : ['-i', file, '-vf', vf, '-c:v', 'libwebp', '-quality', '75', out]);
+    try { return await fs.readFile(out); } finally { await fs.unlink(out).catch(() => {}); }
+  });
+  const soundBytes = await withTmp(saved, 'audio', async (file) => {
+    const out = `${file}.m4a`;
+    await ffmpeg(['-i', file, '-vn', '-t', '30', '-ac', '1', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', out]);
+    try { return await fs.readFile(out); } finally { await fs.unlink(out).catch(() => {}); }
+  });
+  if (soundBytes.length > 1_000_000) return text(ctx, 'No pude comprimir el audio al límite de sticker (1 MB). Guarda un audio más corto.');
+  await reply(ctx, { sticker, sound: soundBytes });
+}
 const audioFx = (name, filter) => async (ctx) => {
   const media = await mediaOf(ctx);
   if (!media?.msg.audioMessage) return text(ctx, `Responde a un audio con *.${name}*`);
@@ -40,6 +119,9 @@ const audioFx = (name, filter) => async (ctx) => {
 
 export const toolCommands = {
   s: sticker, toimg,
+  sa: soundSticker, stickeraudio: soundSticker,
+  guardarudio: saveStickerAudio, saveaudio: saveStickerAudio,
+  audios: stickerAudios, listaudiosaudio: stickerAudios,
   bass: audioFx('bass', 'bass=g=15'),
   nightcore: audioFx('nightcore', 'asetrate=44100*1.25,aresample=44100'),
   slowed: audioFx('slowed', 'asetrate=44100*0.85,aresample=44100'),

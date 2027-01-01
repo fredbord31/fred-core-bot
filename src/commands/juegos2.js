@@ -1,6 +1,5 @@
 // Juegos nuevos jugables dentro de WhatsApp (por turnos, con tablero en texto/emoji).
 import { text, pick, rand, user } from '../lib/h.js';
-import { webUrl } from '../lib/web-url.js';
 
 const save = (ctx) => ctx.saveDB(ctx.db);
 const G = (ctx) => (ctx.db.__g2 ??= {});
@@ -48,7 +47,7 @@ function aiMove(b) {
 const chess = {
   async start(ctx, level) {
     const G2 = G(ctx); G2[key(ctx)] = { game: 'ajedrez', b: START.map((r) => [...r]), level };
-    await text(ctx, `♟️ *AJEDREZ* · IA ${level}\nTú juegas blancas (mayúsculas). Escribe tu jugada así: *#jugar e2e4*\n\n${board(G2[key(ctx)].b)}\n\n🌐 Juega también en la web: ${webUrl('/juegos?game=chess')}`);
+    await text(ctx, `♟️ *AJEDREZ* · IA ${level}\nTú juegas blancas (mayúsculas). Escribe tu jugada así: *#jugar e2e4*\n\n${board(G2[key(ctx)].b)}`);
   },
   async move(ctx, s) {
     const st = G(ctx)[key(ctx)];

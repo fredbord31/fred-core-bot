@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { DATA_DIR } from '../paths.js';
 import { buildAnimeClip, ctxInfo, ffmpeg, mediaOf, pick, reply, text, user, withTmp } from '../lib/h.js';
+import { progressForUser } from '../lib/progression.js';
 
 const PHOTO_LIMIT = 3 * 1024 * 1024;
 const photoPath = (id) => path.join(DATA_DIR, 'profile-banners', `${id}.jpg`);
@@ -29,7 +30,8 @@ export async function recordProfileUse(ctx, now = Date.now()) {
   const stats = (u.activity ??= {});
   if (now - (stats.lastXP || 0) < 30_000) return;
   stats.messages = (stats.messages || 0) + 1;
-  stats.xp = (stats.xp || 0) + 10;
+  progressForUser(u);
+  stats.xp += 10;
   stats.lastXP = now;
   await ctx.saveDB(ctx.db);
 }
@@ -38,9 +40,9 @@ export const profileCommands = {
   async profile(ctx) {
     if (!verified(ctx)) return unverified(ctx);
     const u = user(ctx);
-    const xp = u.activity?.xp || 0;
+    const progress = progressForUser(u);
     const name = (ctx.userName || 'Tu cuenta').replace(/[\r\n*]/g, ' ').slice(0, 60);
-    const caption = `╭─ 👤 *PERFIL DE ${name}*\n│ ⭐ Nivel: *${Math.floor(xp / 100) + 1}* · ${xp % 100}/100 XP al siguiente nivel\n│ 🎯 Actividad registrada: ${fmt(u.activity?.messages)}\n│ 💰 Monedas: ${fmt(u.coins)} · Banco: ${fmt(u.bank)}\n│ 🎴 Personajes: ${fmt(u.chars?.length)}\n│ 🎂 Cumpleaños: ${u.birthday ? u.birthday.slice(0, 5) : 'Sin configurar'}\n│ 💍 Estado: ${u.partner ? 'Casado/a' : 'Soltero/a'}\n╰─ #setprofilebanner · #sethbirt`;
+    const caption = `╭─ 👤 *PERFIL DE ${name}*\n│ ⭐ Nivel: *${progress.level}* · ${fmt(progress.currentXp)}/${fmt(progress.neededXp)} XP al siguiente nivel\n│ 🎯 Actividad registrada: ${fmt(u.activity?.messages)}\n│ 💰 Monedas: ${fmt(u.coins)} · Banco: ${fmt(u.bank)}\n│ 🎴 Personajes: ${fmt(u.chars?.length)}\n│ 🎂 Cumpleaños: ${u.birthday ? u.birthday.slice(0, 5) : 'Sin configurar'}\n│ 💍 Estado: ${u.partner ? 'Casado/a' : 'Soltero/a'}\n╰─ #setprofilebanner · #sethbirt`;
     let content = { text: caption };
     try {
       if (u.profileBanner === 'anime') content = await buildAnimeClip(pick(anime), caption, undefined, 480);

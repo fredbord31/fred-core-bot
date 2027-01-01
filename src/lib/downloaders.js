@@ -121,21 +121,23 @@ async function grab(target, { audio, maxSeconds }) {
     if (!file) throw new Error(`Supera las ${maxSeconds / 3600} horas permitidas o el límite de descarga.`);
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
+    let output = dst;
     if (audio) {
       const sourceSize = (await fs.stat(src)).size;
       const copyAudio = info.ext === 'm4a' && /^(?:aac|mp4a)/i.test(info.acodec || '') && sourceSize <= MAX_SEND_BYTES;
       const bitrate = info.duration > 60 * 60 ? '56k' : '96k';
-      await ffmpeg(['-i', src, '-vn', ...(copyAudio ? ['-c:a', 'copy'] : ['-ac', '2', '-c:a', 'aac', '-b:a', bitrate]), '-movflags', '+faststart', dst]);
+      if (copyAudio) output = src;
+      else await ffmpeg(['-i', src, '-vn', '-ac', '2', '-c:a', 'aac', '-b:a', bitrate, '-movflags', '+faststart', dst]);
     }
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
       const needsH264 = codecs.some((c) => !/^(avc|h264)/i.test(c));
       await ffmpeg(['-i', src, ...(needsH264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', 'aac', '-movflags', '+faststart', dst]);
     }
-    if ((await fs.stat(dst)).size > MAX_SEND_BYTES) {
+    if ((await fs.stat(output)).size > MAX_SEND_BYTES) {
       throw new Error(`El archivo supera el límite de envío de WhatsApp (${Math.floor(MAX_SEND_BYTES / MB)} MB). Prueba con un audio o video más corto.`);
     }
-    return { buffer: await fs.readFile(dst), url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
+    return { buffer: await fs.readFile(output), url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
   });
 }
 

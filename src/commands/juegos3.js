@@ -1,6 +1,5 @@
 // Más juegos jugables en WhatsApp y el menú épico #juegos.
 import { text, pick, rand, user } from '../lib/h.js';
-import { webUrl } from '../lib/web-url.js';
 
 const save = (ctx) => ctx.saveDB(ctx.db);
 const G = (ctx) => (ctx.db.__g3 ??= {});
@@ -31,8 +30,10 @@ export const juegos3Commands = {
     '• *#ajedrez facil|medio|dificil|extremo* → *#jugar e2e4*',
     '• *#ttt* (tres en raya) · *#piedra* piedra|papel|tijera',
     '',
-    `🌐 Centro de juegos web: ${webUrl('/juegos')}`,
-    '🏆 Gana monedas con cada partida. *#rendirse* cierra la partida de ajedrez.',
+    '⚔️ *AVENTURAS · DESDE NIVEL 7*',
+    '• *#mazmorra* (3 salas) · *#boss* · *#atacar* · *#curar* · *#huir*',
+    '',
+    '🏆 Juega aquí mismo con los comandos. *#rendirse* cierra la partida de ajedrez.',
   ].join('\n')),
 
   tragaperras: async (ctx) => {

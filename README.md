@@ -58,9 +58,12 @@ El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando
 
 Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. Los audios y videos admiten hasta 3 horas; el archivo final debe caber en el límite de envío de WhatsApp (90 MB). Los audios AAC se envían sin recodificarlos cuando es posible y las canciones pequeñas se guardan en una caché acotada. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
 
-## 🎮 Menú y juegos web
-- `.menu2` envía el enlace al menú web con buscador, categorías y comandos copiables.
-- `.juegos` y `.ajedrez` incluyen el acceso al centro web de juegos; la página ofrece ajedrez contra la IA con cuatro dificultades, tres en raya, memoria y adivina el número.
+## 🎮 Menú y juegos en WhatsApp
+- `.menu2` muestra el catálogo completo aquí mismo; `.menu2 música` filtra una categoría.
+- `.juegos` lista los juegos que se pueden iniciar y jugar por comandos en WhatsApp, incluido ajedrez contra la IA con cuatro dificultades.
+- Desde nivel 7 se desbloquean `.boss` y `.mazmorra`; la experiencia necesaria para subir aumenta por nivel.
+- Hay 100 utilidades nuevas de texto, matemáticas, conversiones, fechas y azar; aparecen en `.menu2`.
+- Para stickers con sonido, responde a un audio con `.guardarudio nombre`, mira `.audios` y envía/responde a una foto con `.sa número`. El audio del sticker se limita a 30 segundos y 1 MB, como exige WhatsApp.
 
 ## ▶️ Ejecutar
 ```bash

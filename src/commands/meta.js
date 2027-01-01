@@ -1,4 +1,6 @@
 // Atajos: lo que escribe el usuario -> comando real
+import { UTILITY_PACK_CATALOG } from './utility-pack.js';
+
 export const SHORTCUTS = {
   c: 'claim', r: 'rw', p: 'play', m: 'menu', h: 'harem', b: 'bal', d: 'daily', w: 'work', i: 'charinfo', t: 'top',
   cl: 'claim', rl: 'rw', hr: 'harem', bl: 'bal', dl: 'daily', wk: 'work', sp: 'spotify', ly: 'lyrics', pl: 'play',
@@ -13,6 +15,9 @@ export const NOPREFIX = ['claim','rw','menu','menú','#menu','harem','daily','wo
 
 // [categoría, emoji, [[comando, explicación/ejemplo], ...]]
 export const CATALOG = [
+  ['PELÍCULAS', '🎬', [
+    ['movie', 'Busca dónde ver legalmente una película: #movie Dune | español'],
+  ]],
   ['MÚSICA Y DESCARGAS', '🎧', [
     ['play', 'Reproduce y descarga una canción: .play Peso Pluma - Ella Baila'],
     ['ytmp3', 'Descarga solo el audio de un video de YouTube o enlace'],
@@ -145,7 +150,7 @@ export const CATALOG = [
     ['denoise', 'Quitar ruido al audio'],
   ]],
   ['UTILIDADES', '🛠️', [
-    ['menu2', 'Abrir el menú web con buscador y categorías'],
+    ['menu2', 'Ver el menú de comandos directamente en WhatsApp: .menu2 música'],
     ['ping', 'Velocidad de respuesta del bot'],
     ['runtime', 'Tiempo que lleva encendido'],
     ['system', 'Uso de RAM y plataforma'],
@@ -275,6 +280,20 @@ export const CATALOG = [
     ['principal', 'Elegir un bot principal (solo Fred, por privado)'],
     ['bots', 'Ver el bot principal'],
     ['mybot', 'Ver con qué bot estás hablando'],
+  ]],
+  ['UTILIDADES EXTRA (100 COMANDOS)', '🧰', UTILITY_PACK_CATALOG],
+  ['AVENTURAS', '⚔️', [
+    ['boss', 'Jefe final, desbloqueado desde nivel 7'],
+    ['mazmorra', 'Masmorra de tres salas, desbloqueada desde nivel 7'],
+    ['atacar', 'Ataca al enemigo durante tu combate'],
+    ['curar', 'Compra una poción durante el combate'],
+    ['huir', 'Abandona el combate sin recompensa'],
+  ]],
+  ['STICKERS CON AUDIO', '🔊', [
+    ['guardarudio', 'Guarda un audio respondiendo: #guardarudio nombre'],
+    ['audios', 'Lista tus audios guardados; #audios borrar número elimina uno'],
+    ['sa', 'Crea sticker con sonido sobre una foto: #sa número'],
+    ['stickeraudio', 'Alias de #sa para crear stickers con audio'],
   ]],
 ];
 
