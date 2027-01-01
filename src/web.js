@@ -4,6 +4,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import { PairingError } from './lib/pairing.js';
 import { createOwnerAccess } from './lib/owner-access.js';
+import { GAMES_PAGE } from './games-page.js';
 
 const sha = (s) => crypto.createHash('sha256').update(String(s)).digest();
 
@@ -62,6 +63,10 @@ export function startWeb({ port, keyHash, getState, requestCode, ownerOrigin = n
     try {
       if (req.method === 'GET' && pathname === '/health') return json(res, 200, { ok: true, whatsapp: getState().status });
       if (req.method === 'GET' && pathname === '/owner/acceso') return owner.begin(res);
+      if (req.method === 'GET' && pathname === '/juegos') {
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'" });
+        return res.end(GAMES_PAGE);
+      }
       if (req.method === 'POST' && pathname === '/api/owner/session') return await owner.finish(req, res, json);
       if (req.method === 'GET' && (pathname === '/' || pathname === '/vk-owner')) {
         res.writeHead(200, {
