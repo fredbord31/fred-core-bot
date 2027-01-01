@@ -15,6 +15,9 @@ export const NOPREFIX = ['claim','rw','menu','menú','#menu','harem','daily','wo
 
 // [categoría, emoji, [[comando, explicación/ejemplo], ...]]
 export const CATALOG = [
+  ['PELÍCULAS', '🎬', [
+    ['movie', 'Busca dónde ver legalmente una película: #movie Dune | español'],
+  ]],
   ['MÚSICA Y DESCARGAS', '🎧', [
     ['play', 'Reproduce y descarga una canción: .play Peso Pluma - Ella Baila'],
     ['ytmp3', 'Descarga solo el audio de un video de YouTube o enlace'],

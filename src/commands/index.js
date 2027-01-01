@@ -17,6 +17,7 @@ import { moneyCommands } from './money.js';
 import { extraCommands } from './extra.js';
 import { rpgCommands } from './rpg.js';
 import { utilityPackCommands } from './utility-pack.js';
+import { movieCommands } from './movie.js';
 import { text } from '../lib/h.js';
 
 const ALIASES = {
@@ -29,7 +30,7 @@ const ALIASES = {
 
 export function createCommandRegistry() {
   // El orden importa: los últimos pisan a los primeros (economía reemplaza daily/bal de core)
-  const handlers = { ...coreCommands, ...utilCommands, ...mediaCommands, ...animeCommands, ...socialCommands, ...aiCommands, ...groupCommands, ...ownerCommands, ...economyCommands, ...gameCommands, ...juegos2Commands, ...juegos3Commands, ...toolCommands, ...profileCommands, ...moneyCommands, ...extraCommands, ...rpgCommands, ...utilityPackCommands };
+  const handlers = { ...coreCommands, ...utilCommands, ...mediaCommands, ...animeCommands, ...socialCommands, ...aiCommands, ...groupCommands, ...ownerCommands, ...economyCommands, ...gameCommands, ...juegos2Commands, ...juegos3Commands, ...toolCommands, ...profileCommands, ...moneyCommands, ...extraCommands, ...rpgCommands, ...utilityPackCommands, ...movieCommands };
   const ownerOnly = new Set(Object.keys(ownerCommands).filter((cmd) => !['badge', 'mybot'].includes(cmd)));
   delete handlers.hidetag_; // placeholder
   for (const [alias, target] of Object.entries(ALIASES)) {
