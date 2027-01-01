@@ -11,8 +11,9 @@ import { FFMPEG, ffmpeg } from './h.js';
 const UA = { 'User-Agent': 'FredCoreBot/3.0' };
 const MB = 1024 * 1024;
 const MAX_BYTES = 95 * MB;
-export const MAX_AUDIO_SECONDS = 15 * 60;
-export const MAX_VIDEO_SECONDS = 10 * 60;
+const MAX_SEND_BYTES = 90 * MB;
+export const MAX_AUDIO_SECONDS = 3 * 60 * 60;
+export const MAX_VIDEO_SECONDS = 3 * 60 * 60;
 
 export async function fetchBuf(url, opts = {}, ms = 60000) {
   const r = await fetch(url, { headers: UA, signal: AbortSignal.timeout(ms), redirect: 'follow', ...opts });
@@ -83,7 +84,7 @@ export function ytDlpBin() {
   return binReady;
 }
 
-async function runYtDlp(args, target, ms = 180000) {
+async function runYtDlp(args, target, ms = 20 * 60_000) {
   const bin = await ytDlpBin();
   const base = ['--no-warnings', '--no-progress', '--no-config', '--socket-timeout', '20', '--ffmpeg-location', FFMPEG, '--js-runtimes', `node:${process.execPath}`];
   if (process.env.YTDLP_COOKIES) base.push('--cookies', process.env.YTDLP_COOKIES);
@@ -108,26 +109,31 @@ async function withDir(fn) {
 async function grab(target, { audio, maxSeconds }) {
   return withDir(async (dir) => {
     const format = audio
-      ? 'ba[ext=m4a]/ba/b'
+      ? 'ba[ext=m4a][abr<=128]/ba[abr<=128]/ba/b'
       : 'bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=720]+ba/b[height<=720]/b';
     const out = await runYtDlp([
       '-f', format, ...(audio ? [] : ['--merge-output-format', 'mp4']), '--no-playlist', '--playlist-items', '1',
-      '--max-filesize', audio ? '30M' : '95M', '--match-filters', `duration<=?${maxSeconds}`,
+      '--max-filesize', audio ? '450M' : '95M', '--match-filters', `duration<=?${maxSeconds}`,
       '--no-simulate', '-j', '-o', path.join(dir, 'media.%(ext)s'),
     ], target);
     const info = out.trim() ? JSON.parse(out.trim().split('\n')[0]) : {};
     const file = (await fs.readdir(dir)).find((f) => f.startsWith('media.') && !f.endsWith('.part'));
-    if (!file) throw new Error(`Es demasiado largo o pesado (máx. ${maxSeconds / 60} min y 95 MB).`);
+    if (!file) throw new Error(`Supera las ${maxSeconds / 3600} horas permitidas o el límite de descarga.`);
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
     if (audio) {
-      // Si ya viene en m4a/aac se copia sin recodificar (mucho mas rapido)
-      await ffmpeg(['-i', src, '-vn', '-ac', '1', '-c:a', 'aac', '-b:a', '96k', '-movflags', '+faststart', dst]);
+      const sourceSize = (await fs.stat(src)).size;
+      const copyAudio = info.ext === 'm4a' && /^(?:aac|mp4a)/i.test(info.acodec || '') && sourceSize <= MAX_SEND_BYTES;
+      const bitrate = info.duration > 60 * 60 ? '56k' : '96k';
+      await ffmpeg(['-i', src, '-vn', ...(copyAudio ? ['-c:a', 'copy'] : ['-ac', '2', '-c:a', 'aac', '-b:a', bitrate]), '-movflags', '+faststart', dst]);
     }
     else {
       const codecs = [info.vcodec, ...(info.requested_formats || []).map((f) => f.vcodec)].filter((c) => c && c !== 'none');
       const needsH264 = codecs.some((c) => !/^(avc|h264)/i.test(c));
       await ffmpeg(['-i', src, ...(needsH264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', 'aac', '-movflags', '+faststart', dst]);
+    }
+    if ((await fs.stat(dst)).size > MAX_SEND_BYTES) {
+      throw new Error(`El archivo supera el límite de envío de WhatsApp (${Math.floor(MAX_SEND_BYTES / MB)} MB). Prueba con un audio o video más corto.`);
     }
     return { buffer: await fs.readFile(dst), url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
   });
@@ -170,17 +176,40 @@ async function soundcloudAudio(query) {
   throw last;
 }
 
-// Caché en memoria de las últimas canciones: pedir la misma otra vez responde al instante
+// Caché pequeña para no retener canciones largas en memoria.
 const audioCache = new Map();
-const AUDIO_CACHE_MAX = 20;
+const audioInFlight = new Map();
+const AUDIO_CACHE_MAX_ITEMS = 8;
+const AUDIO_CACHE_MAX_BYTES = 32 * MB;
+const AUDIO_CACHE_ITEM_MAX_BYTES = 8 * MB;
+const AUDIO_CACHE_TTL = 30 * 60_000;
+let audioCacheBytes = 0;
 export async function downloadYouTubeAudio(q) {
   const key = q.trim().toLowerCase();
-  const hit = audioCache.get(key);
-  if (hit) return hit;
-  const r = await downloadYouTubeAudioRaw(q);
-  audioCache.set(key, r);
-  if (audioCache.size > AUDIO_CACHE_MAX) audioCache.delete(audioCache.keys().next().value);
-  return r;
+  const cached = audioCache.get(key);
+  if (cached?.expiresAt > Date.now()) {
+    audioCache.delete(key);
+    audioCache.set(key, cached);
+    return cached.result;
+  }
+  if (cached) { audioCache.delete(key); audioCacheBytes -= cached.result.buffer.length; }
+  if (audioInFlight.has(key)) return audioInFlight.get(key);
+  const pending = downloadYouTubeAudioRaw(q).then((result) => {
+    const size = result.buffer.length;
+    if (size <= AUDIO_CACHE_ITEM_MAX_BYTES) {
+      while (audioCache.size >= AUDIO_CACHE_MAX_ITEMS || audioCacheBytes + size > AUDIO_CACHE_MAX_BYTES) {
+        const oldest = audioCache.keys().next().value;
+        if (oldest === undefined) break;
+        audioCacheBytes -= audioCache.get(oldest).result.buffer.length;
+        audioCache.delete(oldest);
+      }
+      audioCache.set(key, { result, expiresAt: Date.now() + AUDIO_CACHE_TTL });
+      audioCacheBytes += size;
+    }
+    return result;
+  }).finally(() => audioInFlight.delete(key));
+  audioInFlight.set(key, pending);
+  return pending;
 }
 
 async function downloadYouTubeAudioRaw(q) {

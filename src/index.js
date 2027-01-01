@@ -2,7 +2,6 @@ import makeWASocket, {
   useMultiFileAuthState, DisconnectReason, fetchLatestBaileysVersion,
   Browsers, downloadMediaMessage, makeCacheableSignalKeyStore,
 } from '@whiskeysockets/baileys';
-import { menu2Text } from './menu2-page.js';
 import pino from 'pino';
 import fs from 'node:fs/promises';
 import path from 'node:path';
@@ -17,6 +16,7 @@ import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
 import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
 import { ytDlpBin } from './lib/downloaders.js';
+import { webUrl } from './lib/web-url.js';
 import { startWeb } from './web.js';
 import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
@@ -27,8 +27,6 @@ export const OWNER_NUMBERS = [SUPER_OWNER, '5492964608990'];
 const BASE_PREFIXES = [...new Set([process.env.BOT_PREFIX || '.', '.', '#'])];
 // Número inicial de la página de vinculación (independiente del dueño).
 const PAIRING_PHONE = (process.env.PAIRING_PHONE || SUPER_OWNER).replace(/\D/g, '') || SUPER_OWNER;
-// Huella SHA-256 de la clave del enlace de vinculación (la clave en sí no está en el código).
-const LINK_KEY_SHA256 = process.env.LINK_KEY_SHA256 || '6000fba81345392a0229cfc7803dd850c3209860bd842cee3001d686307f26b6';
 const strip = (s) => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 const db = await loadDB();
@@ -39,7 +37,7 @@ const startTime = Date.now();
 const prefixes = () => (db.prefix ? [db.prefix, ...BASE_PREFIXES] : BASE_PREFIXES);
 const menuStyles = new Map(); // chat -> último diseño mostrado, compartido entre bots
 
-const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','help','yoowner','principal'].includes(c);
+const isListed = (c) => registry.has(c) || ['subbot','code','adminme','menu','menu2','help','yoowner','principal'].includes(c);
 
 function findCategory(q, p) {
   const cat = CATALOG.find(([n]) => strip(n).startsWith(q) || strip(n).split(/\W+/).some((w) => w && w === q));
@@ -171,7 +169,7 @@ async function handleMessage(bot, sock, m) {
     await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
   }
   if (cmd === 'menu') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
-  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: menu2Text() }, { quoted: m }); return; }
+  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: `📘 Abre el menú interactivo de Fred Core Bot:\n${webUrl('/menu2')}` }, { quoted: m }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
     if (!q) { await sendMenu(sock, jid, m, p, [], { userName, isSuperOwner }); return; }
@@ -273,6 +271,10 @@ const findBot = (phone) => phone === initialBot.phone ? initialBot : subbots.get
 for (const phone of await fs.readdir(SUBBOTS_DIR).catch(() => [])) {
   if (/^\d+$/.test(phone) && phone !== initialBot.phone) getSubbot(phone);
 }
+if (normalizePhone(db.pendingPrimaryPhone)) {
+  db.pendingPrimaryPhone = normalizePhone(db.pendingPrimaryPhone);
+  if (db.pendingPrimaryPhone !== initialBot.phone) getSubbot(db.pendingPrimaryPhone);
+} else delete db.pendingPrimaryPhone;
 const primaryRole = createPrimaryRole({ initial: initialBot, savedPhone: db.primaryBotPhone, findBot,
   async persist(phone) {
     const previous = db.primaryBotPhone;
@@ -280,6 +282,16 @@ const primaryRole = createPrimaryRole({ initial: initialBot, savedPhone: db.prim
     try { await saveDB(db); } catch (e) { db.primaryBotPhone = previous; throw e; }
   },
 });
+async function setPendingPrimaryPhone(phone) {
+  const previous = db.pendingPrimaryPhone;
+  if (phone) db.pendingPrimaryPhone = phone;
+  else delete db.pendingPrimaryPhone;
+  try { await saveDB(db); } catch (e) {
+    if (previous) db.pendingPrimaryPhone = previous;
+    else delete db.pendingPrimaryPhone;
+    throw e;
+  }
+}
 const allBots = () => [initialBot, ...subbots.values()];
 const listBots = () => allBots().filter((b) => b.status === 'online' && !b.removing).map((b) => ({ number: b.phone, main: b === primaryRole.current() })).sort((a, b) => Number(b.main) - Number(a.main));
 async function stopSubbot(phone) {
@@ -310,6 +322,28 @@ function requestCode(bot) {
     await withTimeout(bot.ready, 30000, 'WhatsApp no respondió a tiempo. Vuelve a intentarlo.');
     return bot.sock.requestPairingCode(bot.phone);
   });
+}
+
+async function requestPrimaryCode(phone) {
+  const bot = findBot(phone) || getSubbot(phone);
+  if (bot.removing) throw new PairingError('Espera a que termine de borrarse la sesión antes de vincularla de nuevo.');
+  if (bot.linked && bot.status === 'online') {
+    const outcome = await primaryRole.promote(phone);
+    if (outcome === 'offline') throw new PairingError('Ese número debe estar vinculado y en línea.');
+    await setPendingPrimaryPhone(null);
+    return;
+  }
+  const previousPending = db.pendingPrimaryPhone;
+  await setPendingPrimaryPhone(phone);
+  try {
+    if (!bot.linked) await requestCode(bot);
+  } catch (e) {
+    if (db.pendingPrimaryPhone === phone) {
+      const restore = previousPending !== primaryRole.current().phone ? previousPending : null;
+      await setPendingPrimaryPhone(restore);
+    }
+    throw e;
+  }
 }
 
 function reconnect(bot) {
@@ -345,6 +379,12 @@ async function openSocket(bot) {
     if (connection === 'open') {
       bot.status = 'online'; bot.linked = true; bot.retries = 0; bot.pairing.clear();
       console.log(`✅ ONLINE: ${bot === primaryRole.current() ? 'BOT PRINCIPAL' : 'SUBBOT'} +${bot.phone}`);
+      if (db.pendingPrimaryPhone === bot.phone) {
+        try {
+          const outcome = await primaryRole.promote(bot.phone);
+          if (outcome !== 'offline' && db.pendingPrimaryPhone === bot.phone) await setPendingPrimaryPhone(null);
+        } catch (e) { console.error(`No pude hacer principal a +${bot.phone}:`, e.message); }
+      }
     }
     if (connection !== 'close') return;
     const code = lastDisconnect?.error?.output?.statusCode;
@@ -416,14 +456,14 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
 
 startWeb({
   port: Number(process.env.PORT) || 3000,
-  keyHash: LINK_KEY_SHA256,
-  requestCode: () => requestCode(primaryRole.current()),
-  getState: () => {
-    const bot = primaryRole.current();
+  requestCode: requestPrimaryCode,
+  getState: (phone) => {
+    const bot = (phone && findBot(phone)) || (db.pendingPrimaryPhone && findBot(db.pendingPrimaryPhone)) || primaryRole.current();
     return {
       status: bot.status, linked: bot.linked, phone: bot.phone,
       number: bot.status === 'online' ? bot.phone : null,
       code: bot.pairing.current(), blockedUntil: bot.pairing.blockedUntil,
+      primaryPhone: primaryRole.current().phone, pendingPrimary: db.pendingPrimaryPhone === bot.phone,
     };
   },
 });
