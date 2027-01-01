@@ -2,7 +2,7 @@
 // para que nadie le pida a otra persona que escriba un código y le tome la cuenta.
 export const MAX_SUBBOTS = 20;
 
-export async function handleCode({ sender, typed, isOwner, inGroup, say, sayPrivate, prefix, findBot, getSubbot, activeSubbots, requestCode }) {
+export async function handleCode({ sender, typed, isOwner, say, prefix, findBot, getSubbot, activeSubbots, requestCode }) {
   if (!sender) return say('❌ No pude leer tu número. Escríbeme por privado y vuelve a probar.');
   if (typed === '') return say(`Uso: *${prefix}code* (para tu número)`);
   const phone = typed || sender;
@@ -13,7 +13,7 @@ export async function handleCode({ sender, typed, isOwner, inGroup, say, sayPriv
   if (!isOwner && !existing?.sock && activeSubbots() >= MAX_SUBBOTS) return say('❌ No quedan plazas de subbot ahora mismo. Avisa al dueño.');
   try {
     const { code } = await requestCode(existing || getSubbot(phone));
-    await sayPrivate(`🔑 Código para +${phone}: *${code}*\n\nEn ese teléfono: WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.\nVale unos 2 minutos y medio. No lo compartas con nadie.`);
-    if (inGroup) await say('📩 Te envié el código por privado.');
+    // se responde en el mismo chat: el código solo sirve en el teléfono de ese número
+    await say(`🔑 Código para +${phone}: *${code}*\n\nEn ese teléfono: WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.\nVale unos 2 minutos y medio.`);
   } catch (e) { await say(`❌ ${e.message}`); }
 }

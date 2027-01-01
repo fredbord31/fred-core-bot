@@ -214,10 +214,10 @@ async function handleMessage(bot, sock, m) {
   if (cmd === 'subbot' || cmd === 'code') {
     const say = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
     if (cmd === 'subbot' && !isOwner) { await say('⛔ Solo el dueño del bot.'); return; }
-    const typed = args.length ? normalizePhone(args.join(' ')) : null;
+    // #code es siempre para quien lo escribe; solo #subbot (dueño) admite otro número
+    const typed = cmd === 'subbot' && args.length ? normalizePhone(args.join(' ')) : null;
     await handleCode({
-      sender: verifiedSender, typed, isOwner, inGroup, say, prefix: p, findBot, getSubbot, requestCode,
-      sayPrivate: (t) => sock.sendMessage(inGroup ? `${verifiedSender}@s.whatsapp.net` : jid, { text: t }),
+      sender: verifiedSender, typed, isOwner, say, prefix: p, findBot, getSubbot, requestCode,
       activeSubbots: () => [...subbots.values()].filter((b) => b.linked || b.sock).length,
     });
     return;
