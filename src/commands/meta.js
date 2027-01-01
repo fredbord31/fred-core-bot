@@ -303,7 +303,9 @@ export const CATALOG = [
   ['STICKERS CON AUDIO', '🔊', [
     ['guardarudio', 'Guarda un audio respondiendo: #guardarudio nombre'],
     ['audios', 'Lista tus audios guardados; #audios borrar número elimina uno'],
-    ['sa', 'Crea sticker con sonido sobre una foto: #sa número'],
+    ['sav', 'Sticker con el audio de un video: envía o responde a un video con #sav'],
+    ['stickervideo', 'Alias de #sav'],
+    ['sa', 'Sticker con un audio guardado sobre foto, video o sticker: #sa número'],
     ['stickeraudio', 'Alias de #sa para crear stickers con audio'],
   ]],
 ];

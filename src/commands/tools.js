@@ -36,9 +36,54 @@ const audioPath = (num, id) => path.join(audioDir(num), `${id}.audio`);
 const cleanName = (s) => String(s || '').replace(/[\r\n*]/g, ' ').trim().slice(0, 40);
 const MAX_SAVED_AUDIO_BYTES = 25 * 1024 * 1024;
 const MAX_SAVED_AUDIO_ITEMS = 20;
+const STICKER_VF = 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=0x00000000,format=rgba';
+const MAX_STICKER_BYTES = 1_000_000;
+const VIDEO_STICKER_SECONDS = 10;
+
+// Foto o video a webp. Si el animado pesa demasiado para WhatsApp, se baja la calidad.
+export async function toStickerWebp(buffer, video) {
+  return withTmp(buffer, video ? 'mp4' : 'img', async (file) => {
+    const out = `${file}.webp`;
+    try {
+      let webp;
+      for (const [fps, quality, seconds] of [[12, 50, VIDEO_STICKER_SECONDS], [8, 30, VIDEO_STICKER_SECONDS], [6, 10, 8], [5, 1, 4]]) {
+        await ffmpeg(video
+          ? ['-i', file, '-t', String(seconds), '-vf', `fps=${fps},${STICKER_VF}`, '-loop', '0', '-c:v', 'libwebp', '-quality', String(quality), '-an', out]
+          : ['-i', file, '-vf', STICKER_VF, '-c:v', 'libwebp', '-quality', '75', out]);
+        webp = await fs.readFile(out);
+        if (!video || webp.length <= MAX_STICKER_BYTES) return webp;
+      }
+      return webp; // la versión más ligera posible
+    } finally { await fs.unlink(out).catch(() => {}); }
+  });
+}
+
+// WhatsApp admite hasta 30 s y 1 MB; se corta un poco antes porque AAC añade unas milésimas.
+// Devuelve null si el archivo no tiene sonido.
+export async function toStickerSound(buffer, seconds = 29.5) {
+  return withTmp(buffer, 'media', async (file) => {
+    const out = `${file}.m4a`;
+    try {
+      await ffmpeg(['-i', file, '-vn', '-t', String(seconds), '-ac', '1', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', out]);
+      return await fs.readFile(out);
+    } catch (e) {
+      if (/does not contain any stream/i.test(e.message)) return null;
+      throw e;
+    } finally { await fs.unlink(out).catch(() => {}); }
+  });
+}
+
+async function videoSoundSticker(ctx) {
+  const media = await mediaOf(ctx);
+  if (!media?.msg.videoMessage) return text(ctx, 'Envía o responde a un video con *.sav* para crear un sticker con su audio.');
+  const sound = await toStickerSound(media.buffer, VIDEO_STICKER_SECONDS);
+  if (!sound) return text(ctx, '🔇 Ese video no tiene audio.');
+  await reply(ctx, { sticker: await toStickerWebp(media.buffer, true), sound });
+}
+
 async function saveStickerAudio(ctx) {
   const media = await mediaOf(ctx);
-  if (!media?.msg.audioMessage) return text(ctx, 'Responde a un audio con *.guardarudio nombre* para guardarlo en tu lista.');
+  if (!media || !(media.msg.audioMessage || media.msg.videoMessage)) return text(ctx, 'Responde a un audio o video con *.guardarudio nombre* para guardarlo en tu lista.');
   if (media.buffer.length > MAX_SAVED_AUDIO_BYTES) return text(ctx, 'Ese audio supera el límite de guardado de 25 MB.');
   const u = user(ctx);
   u.stickerSounds ??= [];
@@ -72,7 +117,7 @@ async function stickerAudios(ctx) {
 }
 async function soundSticker(ctx) {
   const media = await mediaOf(ctx);
-  if (!media || !(media.msg.imageMessage || media.msg.videoMessage)) return text(ctx, 'Envía o responde a una foto con *.sa número* para crear un sticker con sonido.');
+  if (!media || !(media.msg.imageMessage || media.msg.videoMessage || media.msg.stickerMessage)) return text(ctx, 'Envía o responde a una foto, video o sticker con *.sa número* para crear un sticker con sonido.');
   const u = user(ctx);
   u.stickerSounds ??= [];
   if (!u.stickerSounds.length) return text(ctx, 'Primero guarda un audio: responde a uno con *.guardarudio nombre*.');
@@ -90,21 +135,11 @@ async function soundSticker(ctx) {
     await ctx.saveDB(ctx.db);
     return text(ctx, 'No encontré ese audio guardado. Se quitó de la lista; vuelve a guardarlo.');
   }
-  const video = !!media.msg.videoMessage;
-  const vf = 'scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:-1:-1:color=0x00000000,format=rgba';
-  const sticker = await withTmp(media.buffer, video ? 'mp4' : 'img', async (file) => {
-    const out = `${file}.webp`;
-    await ffmpeg(video
-      ? ['-i', file, '-t', '6', '-vf', `fps=12,${vf}`, '-loop', '0', '-c:v', 'libwebp', '-quality', '50', '-an', out]
-      : ['-i', file, '-vf', vf, '-c:v', 'libwebp', '-quality', '75', out]);
-    try { return await fs.readFile(out); } finally { await fs.unlink(out).catch(() => {}); }
-  });
-  const soundBytes = await withTmp(saved, 'audio', async (file) => {
-    const out = `${file}.m4a`;
-    await ffmpeg(['-i', file, '-vn', '-t', '30', '-ac', '1', '-c:a', 'aac', '-b:a', '48k', '-movflags', '+faststart', out]);
-    try { return await fs.readFile(out); } finally { await fs.unlink(out).catch(() => {}); }
-  });
-  if (soundBytes.length > 1_000_000) return text(ctx, 'No pude comprimir el audio al límite de sticker (1 MB). Guarda un audio más corto.');
+  // un sticker ya es webp (ffmpeg no lee los animados), así que se usa tal cual
+  const sticker = media.msg.stickerMessage ? media.buffer : await toStickerWebp(media.buffer, !!media.msg.videoMessage);
+  const soundBytes = await toStickerSound(saved);
+  if (!soundBytes) return text(ctx, '🔇 Ese audio guardado no tiene sonido. Guarda otro.');
+  if (soundBytes.length > MAX_STICKER_BYTES) return text(ctx, 'No pude comprimir el audio al límite de sticker (1 MB). Guarda un audio más corto.');
   await reply(ctx, { sticker, sound: soundBytes });
 }
 const audioFx = (name, filter) => async (ctx) => {
@@ -120,6 +155,7 @@ const audioFx = (name, filter) => async (ctx) => {
 export const toolCommands = {
   s: sticker, toimg,
   sa: soundSticker, stickeraudio: soundSticker,
+  sav: videoSoundSticker, stickervideo: videoSoundSticker,
   guardarudio: saveStickerAudio, saveaudio: saveStickerAudio,
   audios: stickerAudios, listaudiosaudio: stickerAudios,
   bass: audioFx('bass', 'bass=g=15'),
