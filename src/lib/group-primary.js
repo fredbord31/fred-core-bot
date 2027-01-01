@@ -21,11 +21,11 @@ export async function handlePrimary({ me, arg, mention, present, mainPhone, grou
     return say('✅ Quitado. Todos los bots vuelven a responder en este grupo.');
   }
   if (!wanted) {
-    const now = group.primaryBot ? `Ahora responde solo +${group.primaryBot}.` : 'Ahora responden todos.';
+    const now = group.primaryBot ? `Ahora responde solo @${group.primaryBot}.` : 'Ahora responden todos.';
     return say(`Uso: *${prefix}primary @bot* (o *${prefix}primary off*).\n${now}`);
   }
   if (!present.includes(wanted)) return say('❌ Ese número no es un bot conectado en este grupo.');
   group.primaryBot = wanted;
   await save();
-  return say(`✅ Desde ahora solo +${wanted} responde en este grupo.`);
+  return say(`✅ Desde ahora solo @${wanted} responde en este grupo.`);
 }

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { loadDB, saveDB } from './db.js';
 import { createCommandRegistry } from './commands/index.js';
 import { recordProfileUse } from './commands/profile.js';
-import { updateGroupMember } from './lib/h.js';
+import { updateGroupMember, mentionsIn } from './lib/h.js';
 import { CATALOG, DESCRIPTIONS, FIND_CMD, HELP_EXAMPLES, NOPREFIX, SHORTCUTS } from './commands/meta.js';
 import { buildCategory, MENU_FRAMES, nextMenuStyle } from './lib/menu.js';
 import { sendAnimatedMenu } from './lib/menu-banner.js';
@@ -146,7 +146,7 @@ async function handleMessage(bot, sock, m) {
         await handlePrimary({
           me: bot.phone, arg: rest.join(' '), mention: mentioned ? normNum(mentioned) : '', present,
           mainPhone: primaryRole.current().phone, group: (db.groups[jid] ??= {}), isAdmin: isAdminFn,
-          say: (t) => sock.sendMessage(jid, { text: t }, { quoted: m }), save: () => saveDB(db), prefix: word,
+          say: (t) => sock.sendMessage(jid, { text: t, mentions: mentionsIn(t) }, { quoted: m }), save: () => saveDB(db), prefix: word,
         });
         return;
       }

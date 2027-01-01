@@ -25,14 +25,14 @@ export const groupCommands = {
     (group(ctx).banned ??= []).includes(n) || group(ctx).banned.push(n);
     await ctx.saveDB(ctx.db);
     await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'remove').catch(() => {});
-    await text(ctx, `🔨 +${n} baneado de este grupo.`);
+    await text(ctx, `🔨 @${n} baneado de este grupo.`);
   },
   unban: async (ctx) => {
     if (!(await needAdmin(ctx))) return;
     const n = ctx.normNum(target(ctx) || ctx.args[0] || '');
     group(ctx).banned = (group(ctx).banned || []).filter((x) => x !== n);
     await ctx.saveDB(ctx.db);
-    await text(ctx, `✅ +${n} desbaneado.`);
+    await text(ctx, `✅ @${n} desbaneado.`);
   },
   warn: async (ctx) => {
     if (!(await needAdmin(ctx))) return;
@@ -43,9 +43,9 @@ export const groupCommands = {
     if (w >= 3 && n !== ctx.ownerNum) {
       group(ctx).warns[n] = 0; await ctx.saveDB(ctx.db);
       await ctx.sock.groupParticipantsUpdate(ctx.jid, [t], 'remove').catch(() => {});
-      return text(ctx, `⚠️ +${n} llegó a 3 advertencias y fue expulsado.`);
+      return text(ctx, `⚠️ @${n} llegó a 3 advertencias y fue expulsado.`);
     }
-    await text(ctx, `⚠️ +${n} tiene *${w}/3* advertencias.`);
+    await text(ctx, `⚠️ @${n} tiene *${w}/3* advertencias.`);
   },
   unwarn: async (ctx) => {
     if (!(await needAdmin(ctx))) return;
@@ -53,12 +53,12 @@ export const groupCommands = {
     const n = ctx.normNum(t);
     const w = ((group(ctx).warns ??= {})[n] = Math.max(0, (group(ctx).warns[n] || 0) - 1));
     await ctx.saveDB(ctx.db);
-    await text(ctx, `✅ +${n} ahora tiene *${w}/3* advertencias.`);
+    await text(ctx, `✅ @${n} ahora tiene *${w}/3* advertencias.`);
   },
   warns: async (ctx) => {
     if (!isGroup(ctx)) return text(ctx, '❌ Solo funciona en grupos.');
     const w = Object.entries(group(ctx).warns || {}).filter(([, v]) => v > 0);
-    await text(ctx, w.length ? `⚠️ *ADVERTENCIAS*\n${w.map(([n, v]) => `• +${n}: ${v}/3`).join('\n')}` : '✅ Nadie tiene advertencias.');
+    await text(ctx, w.length ? `⚠️ *ADVERTENCIAS*\n${w.map(([n, v]) => `• @${n}: ${v}/3`).join('\n')}` : '✅ Nadie tiene advertencias.');
   },
   del: async (ctx) => {
     if (!(await needAdmin(ctx))) return;

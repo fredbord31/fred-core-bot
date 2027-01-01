@@ -1,8 +1,8 @@
+import { text } from '../lib/h.js';
 import { getJSON } from './media.js';
 import { fetchBuf } from '../lib/downloaders.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
-const text = (ctx, t) => reply(ctx, { text: t });
 
 const ANILIST = 'https://graphql.anilist.co';
 const gql = async (query, variables) =>
@@ -59,7 +59,7 @@ export const animeCommands = {
     const drop = ctx.db.drops?.[ctx.jid];
     if (!drop) return text(ctx, '❌ No hay personaje disponible. Usa *.rw* primero.');
     const taken = Object.entries(ctx.db.users).find(([, u]) => u.chars?.some((x) => x.id === drop.id));
-    if (taken) return text(ctx, `💔 *${drop.name}* ya fue reclamada por +${taken[0]}.`);
+    if (taken) return text(ctx, `💔 *${drop.name}* ya fue reclamada por @${taken[0]}.`);
     const u = userOf(ctx);
     u.chars.push(drop);
     delete ctx.db.drops[ctx.jid];
@@ -71,7 +71,7 @@ export const animeCommands = {
     if (!u.chars.length) return text(ctx, '💔 Tu harem está vacío. Usa *.rw* y *.claim*.');
     const total = u.chars.reduce((s, c) => s + c.value, 0);
     const lines = u.chars.slice(0, 40).map((c, i) => `${i + 1}. ${c.name} — _${c.anime}_ (${c.value})`);
-    await text(ctx, `🌸 *HAREM DE +${ctx.senderNum}*\n💎 Valor total: *${total}*\n\n${lines.join('\n')}`);
+    await text(ctx, `🌸 *HAREM DE @${ctx.senderNum}*\n💎 Valor total: *${total}*\n\n${lines.join('\n')}`);
   },
   topharem: async (ctx) => {
     const rows = Object.entries(ctx.db.users)
@@ -80,7 +80,7 @@ export const animeCommands = {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 10);
     if (!rows.length) return text(ctx, 'Nadie tiene personajes todavía.');
-    await text(ctx, `🏆 *TOP HAREM*\n\n${rows.map(([n, v, k], i) => `${i + 1}. +${n} — ${k} pj • ${v} 💎`).join('\n')}`);
+    await text(ctx, `🏆 *TOP HAREM*\n\n${rows.map(([n, v, k], i) => `${i + 1}. @${n} — ${k} pj • ${v} 💎`).join('\n')}`);
   },
   charinfo: async (ctx) => {
     const name = ctx.args.join(' ');
@@ -102,7 +102,7 @@ export const animeCommands = {
     ctx.db.users[tn] ??= { coins: 0, lastDaily: 0 };
     (ctx.db.users[tn].chars ??= []).push(c);
     await ctx.saveDB(ctx.db);
-    await text(ctx, `🎁 Diste a *${c.name}* a +${tn}.`);
+    await text(ctx, `🎁 Diste a *${c.name}* a @${tn}.`);
   },
 };
 

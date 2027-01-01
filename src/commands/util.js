@@ -1,9 +1,8 @@
 import crypto from 'node:crypto';
 import { getJSON } from './media.js';
-import { canAdmin, updateGroupMember, ffmpeg } from '../lib/h.js';
+import { canAdmin, updateGroupMember, ffmpeg, text } from '../lib/h.js';
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
-const text = (ctx, t) => reply(ctx, { text: t });
 const pick = (a) => a[Math.floor(Math.random() * a.length)];
 const mentionedOrQuoted = (ctx) => {
   const ci = ctx.msg.message?.extendedTextMessage?.contextInfo;
@@ -229,7 +228,7 @@ export const utilCommands = {
     const other = (ctx.db.users[tn] ??= { coins: 0, lastDaily: 0 });
     me.coins -= n; other.coins += n;
     await ctx.saveDB(ctx.db);
-    await text(ctx, `💸 Enviaste *${n}* a +${tn}. Saldo: *${me.coins}*`);
+    await text(ctx, `💸 Enviaste *${n}* a @${tn}. Saldo: *${me.coins}*`);
   },
   weekly: async (ctx) => {
     const u = (ctx.db.users[ctx.senderNum] ??= { coins: 0, lastDaily: 0 });
