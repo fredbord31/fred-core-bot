@@ -13,6 +13,9 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 - `#principal` sin número muestra el actual. El cambio se guarda y la sesión anterior sigue como subbot. La página privada pasa a mostrar el nuevo principal.
 - Para añadir otro número cuando ya hay un bot conectado, usa `#subbot número` por privado. La persona dueña del número debe aceptar la vinculación en su propio WhatsApp.
 
+## 🤖 Sub-bot
+Cualquiera puede escribir `#code` para recibir por privado el código de vinculación de su propio número (máximo 20 subbots).
+
 ## 👤 Perfil
 - `#profile` muestra nivel, XP, actividad, monedas, personajes y si estás casado/a en el bot. Puedes ganar XP por usar comandos, como máximo una vez cada 30 segundos.
 - `#sethbirt DD/MM/AA` guarda el día y mes; `#sethbirt quitar` los borra.
