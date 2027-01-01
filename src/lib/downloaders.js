@@ -150,7 +150,7 @@ async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
   const searching = /^(?:yt|sc)search\d*:/.test(target);
   return withDir(async (dir) => {
     const format = audio
-      ? 'ba[ext=m4a][abr<=128]/ba[abr<=128]/ba/b'
+      ? 'ba[ext=m4a][abr<=128]/ba[ext=mp3]/ba[abr<=128]/ba/b'
       // la mejor calidad que quepa como video; si es muy largo, 360p
       : 'bv*[vcodec^=avc1][height<=720][filesize<?70M]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=480][filesize<?70M]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=360]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=360]+ba/b[height<=720]/b';
     const out = await runYtDlp([
@@ -165,11 +165,16 @@ async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
     const src = path.join(dir, file);
     const dst = path.join(dir, audio ? 'final.m4a' : 'final.mp4');
     let output = dst;
+    let mimetype = audio ? 'audio/mp4' : 'video/mp4';
+    let ext = audio ? 'm4a' : 'mp4';
     if (audio) {
       const sourceSize = (await fs.stat(src)).size;
       const copyAudio = info.ext === 'm4a' && /^(?:aac|mp4a)/i.test(info.acodec || '') && sourceSize <= MAX_SEND_BYTES;
       const bitrate = info.duration > 60 * 60 ? '56k' : '96k';
-      if (copyAudio) output = src;
+      // WhatsApp reproduce MP3 tal cual: convertirlo solo añadía espera
+      const mp3 = info.ext === 'mp3' && sourceSize <= MAX_SEND_BYTES;
+      if (mp3) { mimetype = 'audio/mpeg'; ext = 'mp3'; }
+      if (copyAudio || mp3) output = src;
       else await ffmpeg(['-i', src, '-vn', '-ac', '2', '-c:a', 'aac', '-b:a', bitrate, '-movflags', '+faststart', dst]);
     }
     else {
@@ -185,7 +190,7 @@ async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
       throw new Error(`El archivo supera el límite de envío (${Math.floor(limit / MB)} MB). Prueba con un audio o video más corto.`);
     }
     const media = size > MAX_SEND_BYTES ? { path: output } : { buffer: await fs.readFile(output) };
-    return { ...media, url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
+    return { ...media, mimetype, ext, url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
   });
 }
 
