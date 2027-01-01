@@ -22,7 +22,9 @@ export const getBuffer = async (url) => {
   return Buffer.from(await r.arrayBuffer());
 };
 export const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
-export const text = (ctx, t) => reply(ctx, { text: t });
+// Cada "@número" del texto menciona a esa persona
+export const mentionsIn = (t) => [...new Set(String(t).match(/(?<=@)\d{5,}/g) || [])].map((n) => `${n}@s.whatsapp.net`);
+export const text = (ctx, t) => reply(ctx, { text: t, mentions: mentionsIn(t) });
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
 export const rand = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 export const isGroup = (ctx) => ctx.jid.endsWith('@g.us');

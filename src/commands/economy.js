@@ -51,7 +51,7 @@ export const economyCommands = {
     const me = user(ctx); const v = user(ctx, tn);
     const left = cooldown(me, 'rob', 1800000); if (left) return text(ctx, `⏳ Espera *${fmtMs(left)}*.`);
     if (v.coins < 100) return text(ctx, '😅 No vale la pena, tiene muy poco en la cartera.');
-    if (Math.random() < 0.5) { const n = Math.floor(v.coins * (0.1 + Math.random() * 0.2)); v.coins -= n; me.coins += n; await save(ctx); return text(ctx, `🥷 Le robaste *${n}* a +${tn}.`); }
+    if (Math.random() < 0.5) { const n = Math.floor(v.coins * (0.1 + Math.random() * 0.2)); v.coins -= n; me.coins += n; await save(ctx); return text(ctx, `🥷 Le robaste *${n}* a @${tn}.`); }
     const fine = Math.min(me.coins, 200); me.coins -= fine; await save(ctx);
     await text(ctx, `🚓 Te atraparon. Multa: *${fine}*.`);
   },
@@ -136,7 +136,7 @@ export const economyCommands = {
     const ch = { id: c.id, name: c.name.full, img: c.image.large, anime: c.media.nodes[0]?.title.romaji || '?', favs: c.favourites, value: Math.max(50, Math.min(5000, Math.round(c.favourites / 20))) };
     const owner = Object.entries(ctx.db.users).find(([, x]) => x.chars?.some((y) => y.id === ch.id));
     u.coins -= 500;
-    if (owner) { u.coins += 200; await save(ctx); return text(ctx, `🎰 Salió *${ch.name}* pero ya es de +${owner[0]}. Te devolvemos 200.`); }
+    if (owner) { u.coins += 200; await save(ctx); return text(ctx, `🎰 Salió *${ch.name}* pero ya es de @${owner[0]}. Te devolvemos 200.`); }
     u.chars.push(ch); await save(ctx);
     await reply(ctx, { image: { url: ch.img }, caption: `🎰 *¡GACHA!*\n🌸 ${ch.name}\n📺 ${ch.anime}\n💎 ${ch.value}\nAñadido a tu harem.` });
   },
@@ -154,11 +154,11 @@ export const economyCommands = {
   divorce: async (ctx) => {
     const me = user(ctx); if (!me.partner) return text(ctx, 'No estás casado/a.');
     const o = user(ctx, me.partner); o.partner = null; const p = me.partner; me.partner = null; await save(ctx);
-    await text(ctx, `💔 Te divorciaste de +${p}.`);
+    await text(ctx, `💔 Te divorciaste de @${p}.`);
   },
   top: (ctx) => {
     const rows = Object.entries(ctx.db.users).map(([n, u]) => [n, (u.coins || 0) + (u.bank || 0)]).sort((a, b) => b[1] - a[1]).slice(0, 10);
-    return text(ctx, `🏆 *TOP MONEDAS*\n${rows.map(([n, v], i) => `${i + 1}. +${n} — ${v} 💰`).join('\n') || 'Nadie aún.'}`);
+    return text(ctx, `🏆 *TOP MONEDAS*\n${rows.map(([n, v], i) => `${i + 1}. @${n} — ${v} 💰`).join('\n') || 'Nadie aún.'}`);
   },
   daily: async (ctx) => {
     const u = user(ctx);

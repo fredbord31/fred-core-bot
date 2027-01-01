@@ -21,7 +21,7 @@ export const ownerCommands = {
     const n = Math.floor(Number(ctx.args.find((a) => /^\d+$/.test(a))));
     if (!n || n < 1) return text(ctx, 'Uso: *#darme cantidad*');
     const u = user(ctx); u.coins += n; await ctx.saveDB(ctx.db);
-    await text(ctx, `💰 +${n} monedas. Cartera: *${u.coins}*`);
+    await text(ctx, `💰 @${n} monedas. Cartera: *${u.coins}*`);
   },
   maintenance: async (ctx) => {
     if (!(await needOwner(ctx))) return;
@@ -34,45 +34,45 @@ export const ownerCommands = {
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.banuser @usuario* o número');
     if (n === ctx.ownerNum) return text(ctx, '😎 No puedes banear al dueño.');
     !list(ctx.db, 'bannedUsers').includes(n) && ctx.db.bannedUsers.push(n);
-    await ctx.saveDB(ctx.db); await text(ctx, `🚫 +${n} ya no puede usar el bot.`);
+    await ctx.saveDB(ctx.db); await text(ctx, `🚫 @${n} ya no puede usar el bot.`);
   },
   unbanuser: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx);
     ctx.db.bannedUsers = list(ctx.db, 'bannedUsers').filter((x) => x !== n);
-    await ctx.saveDB(ctx.db); await text(ctx, `✅ +${n} puede usar el bot otra vez.`);
+    await ctx.saveDB(ctx.db); await text(ctx, `✅ @${n} puede usar el bot otra vez.`);
   },
   vipadd: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.vipadd @usuario*');
     !list(ctx.db, 'vips').includes(n) && ctx.db.vips.push(n);
-    await ctx.saveDB(ctx.db); await text(ctx, `⭐ +${n} ahora es VIP.`);
+    await ctx.saveDB(ctx.db); await text(ctx, `⭐ @${n} ahora es VIP.`);
   },
   vipdel: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx);
     ctx.db.vips = list(ctx.db, 'vips').filter((x) => x !== n);
-    await ctx.saveDB(ctx.db); await text(ctx, `➖ +${n} ya no es VIP.`);
+    await ctx.saveDB(ctx.db); await text(ctx, `➖ @${n} ya no es VIP.`);
   },
-  viplist: (ctx) => text(ctx, `⭐ *VIPs*\n${list(ctx.db, 'vips').map((n) => `• +${n}`).join('\n') || 'Ninguno'}`),
+  viplist: (ctx) => text(ctx, `⭐ *VIPs*\n${list(ctx.db, 'vips').map((n) => `• @${n}`).join('\n') || 'Ninguno'}`),
   setowner: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *#setowner @persona*');
     ctx.db.extraOwners ??= [];
     if (!ctx.db.extraOwners.includes(n)) ctx.db.extraOwners.push(n);
-    await ctx.saveDB(ctx.db); await text(ctx, `👑 +${n} ahora es dueño del bot.`);
+    await ctx.saveDB(ctx.db); await text(ctx, `👑 @${n} ahora es dueño del bot.`);
   },
   ownerdel: (ctx) => text(ctx, 'Solo Fred es dueño del bot. No hay otros dueños que quitar.'),
   auditowner: (ctx) => text(ctx, `👑 *DUEÑO ÚNICO*\n• +${ctx.ownerNum}\n\n🚫 Baneados: ${list(ctx.db, 'bannedUsers').length}\n⭐ VIPs: ${list(ctx.db, 'vips').length}`),
   block: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.block número*');
-    await ctx.sock.updateBlockStatus(`${n}@s.whatsapp.net`, 'block'); await text(ctx, `🚫 +${n} bloqueado.`);
+    await ctx.sock.updateBlockStatus(`${n}@s.whatsapp.net`, 'block'); await text(ctx, `🚫 @${n} bloqueado.`);
   },
   unblock: async (ctx) => {
     if (!(await needOwner(ctx))) return;
     const n = num(ctx); if (!n) return text(ctx, 'Uso: *.unblock número*');
-    await ctx.sock.updateBlockStatus(`${n}@s.whatsapp.net`, 'unblock'); await text(ctx, `✅ +${n} desbloqueado.`);
+    await ctx.sock.updateBlockStatus(`${n}@s.whatsapp.net`, 'unblock'); await text(ctx, `✅ @${n} desbloqueado.`);
   },
   setname: async (ctx) => {
     if (!(await needOwner(ctx))) return;
@@ -164,7 +164,7 @@ export const ownerCommands = {
     const u = user(ctx, who);
     u.coins = Math.max(0, n);
     await ctx.saveDB(ctx.db);
-    await text(ctx, `💰 Monedas de +${who} ahora: *${u.coins}*`);
+    await text(ctx, `💰 Monedas de @${who} ahora: *${u.coins}*`);
   },
   setlevel: async (ctx) => {
     const lvl = Math.floor(Number(ctx.args.find((a) => /^-?\d+$/.test(a))));
@@ -173,7 +173,7 @@ export const ownerCommands = {
     const u = user(ctx, who);
     setLevel(u, lvl);
     await ctx.saveDB(ctx.db);
-    await text(ctx, `⭐ Nivel de +${who} ahora: *${lvl}*`);
+    await text(ctx, `⭐ Nivel de @${who} ahora: *${lvl}*`);
   },
   mybot: (ctx) => text(ctx, `🤖 Estás hablando con +${ctx.botPhone} (${ctx.isPrimaryBot ? 'principal' : 'subbot'})`),
 };
