@@ -16,7 +16,7 @@ import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
 import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
 import { ytDlpBin } from './lib/downloaders.js';
-import { webUrl } from './lib/web-url.js';
+import { menu2Text } from './menu2-page.js';
 import { startWeb } from './web.js';
 import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
 
@@ -169,7 +169,7 @@ async function handleMessage(bot, sock, m) {
     await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
   }
   if (cmd === 'menu') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
-  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: `📘 Abre el menú interactivo de Fred Core Bot:\n${webUrl('/menu2')}` }, { quoted: m }); return; }
+  if (cmd === 'menu2') { await sock.sendMessage(jid, { text: menu2Text(args.join(' ')) }, { quoted: m }); return; }
   if (cmd === 'help') {
     const q = strip(args[0] || '').replace(/^[.#]/, '');
     if (!q) { await sendMenu(sock, jid, m, p, [], { userName, isSuperOwner }); return; }

@@ -145,7 +145,7 @@ export const CATALOG = [
     ['denoise', 'Quitar ruido al audio'],
   ]],
   ['UTILIDADES', '🛠️', [
-    ['menu2', 'Abrir el menú web con buscador y categorías'],
+    ['menu2', 'Ver el menú de comandos directamente en WhatsApp: .menu2 música'],
     ['ping', 'Velocidad de respuesta del bot'],
     ['runtime', 'Tiempo que lleva encendido'],
     ['system', 'Uso de RAM y plataforma'],

@@ -1,5 +1,34 @@
-// Menú web épico (ruta /menu2). Lista los comandos de WhatsApp por categoría, con buscador.
+// Menú de comandos para mostrar directamente en WhatsApp.
 import { CATALOG } from './commands/meta.js';
+
+const normalize = (value) => value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+
+export function menu2Text(category = '') {
+  const query = normalize(category.trim());
+  const selected = query ? CATALOG.filter(([name]) => normalize(name).includes(query)) : CATALOG;
+  if (!selected.length) {
+    return [
+      `❌ No encontré la categoría *${category}*.`,
+      '',
+      'Categorías disponibles:',
+      ...CATALOG.map(([name]) => `• ${name}`),
+      '',
+      'Escribe *#menu2 categoría* para ver sus comandos.',
+    ].join('\n');
+  }
+
+  const out = ['📘 *CENTRO DE COMANDOS · FRED CORE BOT*', ''];
+  if (!query) out.push('Consulta una categoría con *#menu2 nombre*.', '');
+  for (const [name, emoji, commands] of selected) {
+    out.push(`${emoji} *${name}*`);
+    for (const [command, description] of commands) {
+      out.push(`• *#${command}* — ${description.replace(/https?:\/\/\S+/gi, '<enlace>')}`);
+    }
+    out.push('');
+  }
+  out.push('Escribe el comando tal cual en este chat para usarlo.');
+  return out.join('\n');
+}
 
 const CATS = CATALOG.map(([name, emoji, cmds], i) => ({
   id: `cat-${i}`, name, emoji,
@@ -7,18 +36,6 @@ const CATS = CATALOG.map(([name, emoji, cmds], i) => ({
   cmds: cmds.map(([cmd, d]) => [`#${cmd}`, d]),
 }));
 const ALL = CATS.flatMap((c) => c.cmds.map(([cmd, d]) => ({ cmd, d, cat: c.name })));
-
-// Texto del menú completo para WhatsApp (un solo mensaje)
-export function menu2Text() {
-  const out = ['📘 *CENTRO DE COMANDOS · FRED CORE BOT*', ''];
-  for (const c of CATS) {
-    out.push(`${c.emoji} *${c.name}*`);
-    for (const [cmd, d] of c.cmds) out.push(`• *${cmd}* — ${d}`);
-    out.push('');
-  }
-  out.push('Escribe el comando tal cual para usarlo.');
-  return out.join('\n');
-}
 const data = JSON.stringify({ CATS, ALL }).replace(/</g, '\\u003c');
 
 export const MENU2_PAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">
