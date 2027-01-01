@@ -16,6 +16,8 @@ Comprobación: escribe `.yoowner` (o `#yoowner`) y verás `👑 SUPER OWNER ACRE
 ## 🤖 Sub-bot
 Cualquiera puede escribir `#code` para recibir el código de vinculación de su propio número, en el mismo chat donde lo pide (máximo 20 subbots).
 
+Si hay varios bots en un grupo, un admin puede escribir `#primary @bot` para que solo ese responda; `#primary off` lo quita.
+
 ## 👤 Perfil
 - `#profile` muestra nivel, XP, actividad, monedas, personajes y si estás casado/a en el bot. Puedes ganar XP por usar comandos, como máximo una vez cada 30 segundos.
 - `#sethbirt DD/MM/AA` guarda el día y mes; `#sethbirt quitar` los borra.
@@ -47,7 +49,7 @@ El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando
 ## 🎧 Descargas (con fuentes de respaldo automáticas)
 | Comando | Qué hace |
 |---|---|
-| `.play <canción o enlace>` | Envía el audio primero y luego la ficha (artista, álbum, género, año) |
+| `.play <canción o enlace>` | Envía primero la ficha (portada, artista, álbum) y luego el audio |
 | `.ytmp3` | Solo audio de YouTube |
 | `.yt` / `.ytmp4` | Video de YouTube (máx. 3 h, sujeto al límite de tamaño de WhatsApp) |
 | `.tiktok <enlace>` | TikTok sin marca de agua |

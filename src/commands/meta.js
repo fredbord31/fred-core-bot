@@ -244,6 +244,7 @@ export const CATALOG = [
     ['logsgroup', 'Estadísticas del grupo'],
   ]],
   ['SUB-BOT', '🤖', [
+    ['primary', 'Que solo un bot responda en el grupo: #primary @bot (#primary off para quitarlo)'],
     ['code', 'Convierte tu número en sub-bot: #code'],
   ]],
   ['PERFIL', '👤', [

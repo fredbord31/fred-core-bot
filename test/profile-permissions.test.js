@@ -82,6 +82,6 @@ test('no intenta ascender sin permisos ni confirma un cambio que WhatsApp rechaz
 
 test('los comandos anunciados existen o los procesa el bot directamente', () => {
   const registry = createCommandRegistry();
-  const direct = ['yoowner', 'adminme', 'subbot', 'code', 'principal', 'menu', 'menu2', 'help'];
+  const direct = ['yoowner', 'adminme', 'subbot', 'code', 'principal', 'primary', 'menu', 'menu2', 'help'];
   for (const [, , commands] of CATALOG) for (const [cmd] of commands) assert.ok(registry.has(cmd) || direct.includes(cmd), cmd);
 });

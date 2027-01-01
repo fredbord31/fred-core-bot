@@ -17,6 +17,7 @@ import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verif
 import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
 import { ytDlpBin } from './lib/downloaders.js';
 import { handleCode } from './lib/code-command.js';
+import { groupResponder, handlePrimary } from './lib/group-primary.js';
 import { menu2Text } from './menu2-page.js';
 import { startWeb } from './web.js';
 import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
@@ -132,6 +133,29 @@ async function handleMessage(bot, sock, m) {
     return adminCache;
   };
   const isSuperFn = () => isSuperOwner;
+
+  if (inGroup) {
+    const chosen = db.groups[jid]?.primaryBot;
+    const word = prefixes().find((x) => body.startsWith(x));
+    const [first, ...rest] = word ? body.slice(word.length).trim().split(/\s+/) : [];
+    const isPrimaryCmd = strip(first || '') === 'primary';
+    if (chosen || isPrimaryCmd) {
+      const present = await botsIn(sock, jid);
+      if (isPrimaryCmd) {
+        const mentioned = ctxInfo?.mentionedJid?.[0] || ctxInfo?.participant;
+        await handlePrimary({
+          me: bot.phone, arg: rest.join(' '), mention: mentioned ? normNum(mentioned) : '', present,
+          mainPhone: primaryRole.current().phone, group: (db.groups[jid] ??= {}), isAdmin: isAdminFn,
+          say: (t) => sock.sendMessage(jid, { text: t }, { quoted: m }), save: () => saveDB(db), prefix: word,
+        });
+        return;
+      }
+      // los demás bots no responden ni moderan en este grupo
+      // si no se pudo leer el grupo (lista vacía), no se silencia a nadie
+      const responder = groupResponder(chosen, present, primaryRole.current().phone);
+      if (responder && responder !== bot.phone) return;
+    }
+  }
 
   if (inGroup && !fromMe) {
     const g = (db.groups[jid] ??= {});
@@ -289,6 +313,12 @@ async function setPendingPrimaryPhone(phone) {
   }
 }
 const allBots = () => [initialBot, ...subbots.values()];
+// Bots conectados que participan en un grupo
+async function botsIn(sock, jid) {
+  const meta = await groupMeta(sock, jid).catch(() => null);
+  const members = new Set((meta?.participants || []).map((p) => normNum(p.phoneNumber || p.id)));
+  return allBots().filter((b) => b.status === 'online' && !b.removing && members.has(b.phone)).map((b) => b.phone);
+}
 const listBots = () => allBots().filter((b) => b.status === 'online' && !b.removing).map((b) => ({ number: b.phone, main: b === primaryRole.current() })).sort((a, b) => Number(b.main) - Number(a.main));
 async function stopSubbot(phone) {
   const bot = findBot(phone);
@@ -413,6 +443,7 @@ async function openSocket(bot) {
     groupCache.delete(id);
     try {
       const g = db.groups[id]; if (!g) return;
+      if (g.primaryBot && groupResponder(g.primaryBot, await botsIn(sock, id), primaryRole.current().phone) !== bot.phone) return;
       const jids = participants.map((x) => (typeof x === 'string' ? x : x.id));
       if (action === 'add' && g.antiraid) { await sock.groupParticipantsUpdate(id, jids, 'remove'); return; }
       if (action === 'add' && g.welcome) {
