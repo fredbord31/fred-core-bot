@@ -138,9 +138,11 @@ extraCommands.mute = async (ctx) => {
   if (!ctx.jid.endsWith('@g.us')) return text(ctx, '❌ Solo funciona en grupos.');
   const t = target(ctx);
   if (!t) return text(ctx, 'Uso: *#mute @persona* (menciona o responde a esa persona)');
+  const n = ctx.normNum(t); // el mismo número con el que se revisan los mensajes
+  if (n === ctx.ownerNum) return text(ctx, '😎 Al dueño no se le puede silenciar.');
   const g = ctx.db.groups[ctx.jid] ??= {};
   g.muted ??= {};
-  g.muted[t.split('@')[0]] = true;
+  g.muted[n] = true;
   await save(ctx);
   await ctx.sock.sendMessage(ctx.jid, { text: `🔇 @${t.split('@')[0]} silenciado.`, mentions: [t] });
 };
@@ -150,7 +152,7 @@ extraCommands.unmute = async (ctx) => {
   const t = target(ctx);
   if (!t) return text(ctx, 'Uso: *#unmute @persona*');
   const g = ctx.db.groups[ctx.jid] ??= {};
-  if (g.muted) delete g.muted[t.split('@')[0]];
+  if (g.muted) { delete g.muted[ctx.normNum(t)]; delete g.muted[t.split('@')[0]]; }
   await save(ctx);
   await ctx.sock.sendMessage(ctx.jid, { text: `🔊 @${t.split('@')[0]} ya puede escribir.`, mentions: [t] });
 };

@@ -5,6 +5,15 @@ export { getJSONLocal as getJSON };
 
 const reply = (ctx, content) => ctx.sock.sendMessage(ctx.jid, content, { quoted: ctx.msg });
 const text = (ctx, t) => reply(ctx, { text: t });
+const react = (ctx, emoji) => reply(ctx, { react: { text: emoji, key: ctx.msg.key } }).catch(() => {});
+// Los videos que no caben como video llegan como documento, leídos desde disco.
+async function sendVideo(ctx, r, caption) {
+  if (!r.path) return reply(ctx, { video: r.buffer, mimetype: 'video/mp4', caption });
+  try {
+    const name = (r.title || 'video').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 80);
+    await reply(ctx, { document: { url: r.path }, mimetype: 'video/mp4', fileName: `${name}.mp4`, caption });
+  } finally { await r.cleanup(); }
+}
 const fmtTime = (s) => { s = Math.round(Number(s) || 0); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
 const isUrl = (q) => /^https?:\/\//i.test(q);
 
@@ -23,7 +32,7 @@ const frame = (title, lines) => ['╭─── 🎧 *' + title + '* ───╮
 async function play(ctx) {
   const q = ctx.args.join(' ').trim();
   if (!q) return text(ctx, '🎧 *Uso:* *.play nombre de la canción*\nEjemplo: .play Bad Bunny - Tití Me Preguntó\nTambién acepta enlaces de YouTube.');
-  await text(ctx, `🎧 Buscando y preparando *${q}*…`);
+  react(ctx, '⏳'); // sin mensajes antes del audio
   const dlP = downloadYouTubeAudio(q);
   const quickP = isUrl(q) ? Promise.resolve(null) : artistInfo(q).catch(() => null);
   let dl;
@@ -54,16 +63,17 @@ async function play(ctx) {
 
 async function ytVideo(ctx) {
   const q = ctx.args.join(' ').trim();
-  if (!q) return text(ctx, `🎬 *Uso:* *.yt nombre o enlace*\nEjemplo: .yt MrBeast nuevo video\nMáximo ${MAX_VIDEO_SECONDS / 3600} horas; sujeto al límite de tamaño de WhatsApp.`);
+  if (!q) return text(ctx, `🎬 *Uso:* *.yt nombre o enlace*\nEjemplo: .yt MrBeast nuevo video\nMáximo ${MAX_VIDEO_SECONDS / 3600} horas; los videos largos llegan como documento.`);
   await text(ctx, `🎬 Buscando y descargando *${q}*…`);
   const dl = await downloadYouTubeVideo(q);
-  await reply(ctx, { video: dl.buffer, caption: `🎬 ${dl.title || 'Video de YouTube'}`, mimetype: 'video/mp4' });
+  await sendVideo(ctx, dl, `🎬 ${dl.title || 'Video de YouTube'}`);
 }
 
 const dlCmd = (name, icon, fn, usage) => async (ctx) => {
   const url = ctx.args.find((a) => /^https?:\/\//i.test(a)) || ctx.args.join(' ').trim();
   if (!url) return text(ctx, `${icon} *Uso:* ${usage}`);
-  await text(ctx, `${icon} Descargando…`);
+  if (name === 'spotifydl') react(ctx, '⏳');
+  else await text(ctx, `${icon} Descargando…`);
   const r = await fn(url);
   if (name === 'mediafire') {
     return reply(ctx, { document: r.buffer, mimetype: 'application/octet-stream', fileName: r.filename || 'archivo' });
@@ -73,7 +83,7 @@ const dlCmd = (name, icon, fn, usage) => async (ctx) => {
     return text(ctx, `🎧 ${r.title || 'Canción de Spotify'}${r.author ? ` — ${r.author}` : ''}`);
   }
   if (r.image) return reply(ctx, { image: r.buffer, caption: `${icon} Listo` });
-  await reply(ctx, { video: r.buffer, mimetype: 'video/mp4', caption: `${icon} ${r.title || 'Listo'}`.slice(0, 200) });
+  await sendVideo(ctx, r, `${icon} ${r.title || 'Listo'}`.slice(0, 200));
 };
 
 async function lyrics(ctx) {

@@ -56,7 +56,7 @@ El código lo genera WhatsApp y dura unos minutos. El bot **solo pide uno cuando
 | `.lyrics artista - canción` | Letra |
 | `.cover <canción>` | Portada del álbum |
 
-Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. Los audios y videos admiten hasta 3 horas; el archivo final debe caber en el límite de envío de WhatsApp (90 MB). Los audios AAC se envían sin recodificarlos cuando es posible y las canciones pequeñas se guardan en una caché acotada. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
+Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. Los audios y videos admiten hasta 3 horas; el audio debe caber en 90 MB; los videos que pasan de 90 MB se envían como documento (hasta 1,5 GB). Los audios AAC se envían sin recodificarlos cuando es posible y las canciones pequeñas se guardan en una caché acotada. YouTube bloquea a muchos servidores: en ese caso la música se busca en **SoundCloud**. Para los videos de YouTube hace falta `YTDLP_COOKIES` (ruta a un archivo de cookies).
 
 ## 🎮 Menú y juegos en WhatsApp
 - `.menu2` muestra el catálogo completo aquí mismo; `.menu2 música` filtra una categoría.
