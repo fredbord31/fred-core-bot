@@ -2,6 +2,7 @@ import { text, reply, target, needOwner, getBuffer, ctxInfo, user } from '../lib
 import { downloadMediaMessage } from '@whiskeysockets/baileys';
 import fs from 'node:fs/promises';
 import { DB_PATH } from '../db.js';
+import { setLevel } from '../lib/progression.js';
 
 // Persona a la que se aplica: 1) la mención real (normalizada al número), 2) un número escrito que no sea la cantidad, 3) quien escribe
 const targetNum = (ctx, args, amount) => {
@@ -170,8 +171,7 @@ export const ownerCommands = {
     const who = targetNum(ctx, ctx.args, lvl);
     if (!Number.isFinite(lvl) || lvl < 1) return text(ctx, 'Uso: *#setlevel nivel @persona* (mínimo 1)');
     const u = user(ctx, who);
-    u.activity ??= {};
-    u.activity.xp = (lvl - 1) * 100;
+    setLevel(u, lvl);
     await ctx.saveDB(ctx.db);
     await text(ctx, `⭐ Nivel de +${who} ahora: *${lvl}*`);
   },

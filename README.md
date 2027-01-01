@@ -61,6 +61,9 @@ Las descargas usan **yt-dlp**, que el bot instala y actualiza solo. Los audios y
 ## 🎮 Menú y juegos en WhatsApp
 - `.menu2` muestra el catálogo completo aquí mismo; `.menu2 música` filtra una categoría.
 - `.juegos` lista los juegos que se pueden iniciar y jugar por comandos en WhatsApp, incluido ajedrez contra la IA con cuatro dificultades.
+- Desde nivel 7 se desbloquean `.boss` y `.mazmorra`; la experiencia necesaria para subir aumenta por nivel.
+- Hay 100 utilidades nuevas de texto, matemáticas, conversiones, fechas y azar; aparecen en `.menu2`.
+- Para stickers con sonido, responde a un audio con `.guardarudio nombre`, mira `.audios` y envía/responde a una foto con `.sa número`. El audio del sticker se limita a 30 segundos y 1 MB, como exige WhatsApp.
 
 ## ▶️ Ejecutar
 ```bash

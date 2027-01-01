@@ -30,6 +30,9 @@ export const juegos3Commands = {
     '• *#ajedrez facil|medio|dificil|extremo* → *#jugar e2e4*',
     '• *#ttt* (tres en raya) · *#piedra* piedra|papel|tijera',
     '',
+    '⚔️ *AVENTURAS · DESDE NIVEL 7*',
+    '• *#mazmorra* (3 salas) · *#boss* · *#atacar* · *#curar* · *#huir*',
+    '',
     '🏆 Juega aquí mismo con los comandos. *#rendirse* cierra la partida de ajedrez.',
   ].join('\n')),
 

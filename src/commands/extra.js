@@ -3,13 +3,12 @@ import { text, reply, target, user, cooldown, fmtMs, pick, rand } from '../lib/h
 const MIN30 = 1800000;
 const save = (ctx) => ctx.saveDB(ctx.db);
 import { animeCommands } from './anime.js';
+import { addExperience, progressForUser } from '../lib/progression.js';
 
 const jidOf = (n) => `${n}@s.whatsapp.net`;
 const shortName = (j) => String(j || '').split('@')[0];
 const addXP = (u, n) => {
-  u.activity ??= {};
-  u.activity.xp = (u.activity.xp || 0) + n;
-  return Math.floor(u.activity.xp / 100) + 1;
+  return addExperience(u, n).level;
 };
 const bar = (p) => {
   const filled = Math.round(p / 10);
@@ -72,7 +71,7 @@ export const extraCommands = {
       lines.push(ok ? `${okLabel} +${amt}` : `${failLabel} -${Math.floor(amt / 2)}`);
     }
     await save(ctx);
-    const lvl = Math.floor((u.activity?.xp || 0) / 100) + 1;
+    const lvl = progressForUser(u).level;
     await text(ctx, `🧰 *TODOS LOS TRABAJOS*\n${lines.join('\n')}\n\n💰 Saldo: *${u.coins}* · ⭐ Nivel ${lvl}`);
   },
 
