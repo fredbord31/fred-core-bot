@@ -314,7 +314,7 @@ export const FIND_CMD = Object.fromEntries(
 export const HELP_EXAMPLES = {
   play: 'Ejemplo:\n• .play Peso Pluma - Ella Baila\n• .play https://youtu.be/... (enlace directo)\nEnvía el audio en cuanto termina la descarga; admite audio de hasta 3 horas si cabe en el límite de WhatsApp.',
   ytmp3: 'Ejemplo: .ytmp3 https://youtube.com/watch?v=... o .ytmp3 nombre de la canción\nMáximo 3 horas; el archivo final debe caber en WhatsApp.',
-  yt: 'Ejemplo:\n• .yt lofi beats\n• .yt https://youtu.be/...\nMáximo 3 horas; el archivo final debe caber en WhatsApp.',
+  yt: 'Ejemplo:\n• .yt lofi beats\n• .yt https://youtu.be/...\nMáximo 3 horas; los videos largos llegan como documento.',
   tiktok: 'Ejemplo: .tiktok https://www.tiktok.com/@user/video/123…\nDescarga sin marca de agua.',
   instagram: 'Ejemplo: .instagram https://www.instagram.com/reel/…',
   facebook: 'Ejemplo: .facebook https://www.facebook.com/…/videos/…',

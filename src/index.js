@@ -75,7 +75,7 @@ async function enforce(sock, m, jid, num, body, isAdminFn, isSuperFn) {
   const g = db.groups[jid];
   if (!g || isSuperFn()) return false;
   const del = () => sock.sendMessage(jid, { delete: m.key }).catch(() => {});
-  if (g.muted?.[num]) {
+  if (g.muted?.[num] && num !== SUPER_OWNER) {
     const ok = await sock.sendMessage(jid, { delete: m.key }).then(() => true).catch(() => false);
     if (!ok) await sock.sendMessage(jid, { text: `⚠️ No pude borrar el mensaje de @${num}. Hazme admin del grupo para que funcione el silencio.`, mentions: [`${num}@s.whatsapp.net`] }).catch(() => {});
     return true;

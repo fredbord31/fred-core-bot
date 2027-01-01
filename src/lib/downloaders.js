@@ -7,11 +7,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { DATA_DIR } from '../paths.js';
 import { FFMPEG, ffmpeg } from './h.js';
+import { unzip } from './unzip.js';
 
 const UA = { 'User-Agent': 'FredCoreBot/3.0' };
 const MB = 1024 * 1024;
 const MAX_BYTES = 95 * MB;
-const MAX_SEND_BYTES = 90 * MB;
+const MAX_SEND_BYTES = 90 * MB; // hasta aquí se envía como audio o video normal
+const MAX_DOCUMENT_BYTES = 1500 * MB; // los videos largos se envían como documento
 export const MAX_AUDIO_SECONDS = 3 * 60 * 60;
 export const MAX_VIDEO_SECONDS = 3 * 60 * 60;
 
@@ -38,16 +40,46 @@ const canRun = async (file) => {
     return true;
   } catch { return false; }
 };
+// La versión en carpeta arranca en ~0,5 s; la de un solo archivo se descomprime en cada uso (1-3 s).
+async function prepareFolderBin(variants, suffix) {
+  const dirs = (await fs.readdir(BIN_DIR)).filter((d) => d.startsWith('onedir-')).sort().reverse();
+  const exe = (dir, variant) => path.join(BIN_DIR, dir, `yt-dlp_${variant}${suffix}`);
+  const find = async (dir) => {
+    for (const v of variants) if (await canRun(exe(dir, v))) return exe(dir, v);
+    return null;
+  };
+  const current = dirs[0] && await find(dirs[0]);
+  if (current && Date.now() - Number(dirs[0].slice(7)) < BIN_MAX_AGE) return current;
+  for (const variant of variants) {
+    const name = `onedir-${Date.now()}`;
+    try {
+      const zip = await fetchBuf(`https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp_${variant}${suffix}.zip`, {}, 60000);
+      await unzip(zip, path.join(BIN_DIR, name));
+      if (await canRun(exe(name, variant))) {
+        // se conserva la anterior por si hay una descarga usándola
+        for (const old of dirs.slice(1)) await fs.rm(path.join(BIN_DIR, old), { recursive: true, force: true });
+        return exe(name, variant);
+      }
+    } catch (e) { console.error(`Instalación de yt-dlp (${variant}):`, e.message); }
+    await fs.rm(path.join(BIN_DIR, name), { recursive: true, force: true });
+  }
+  return current;
+}
+
 async function prepareBin() {
   if (process.env.YTDLP_BIN) {
     if (!await canRun(process.env.YTDLP_BIN)) throw new Error('El descargador configurado no se puede ejecutar.');
     return process.env.YTDLP_BIN;
   }
-  if (await canRun('yt-dlp')) return 'yt-dlp';
   const suffix = process.arch === 'arm64' ? '_aarch64' : '';
   const libc = process.report.getReport().header.glibcVersionRuntime;
   const variants = libc ? ['linux', 'musllinux'] : ['musllinux', 'linux'];
   await fs.mkdir(BIN_DIR, { recursive: true });
+  if (process.platform === 'linux') {
+    const folder = await prepareFolderBin(variants, suffix).catch((e) => { console.error('yt-dlp:', e.message); return null; });
+    if (folder) return folder;
+  }
+  if (await canRun('yt-dlp')) return 'yt-dlp';
   let stale;
   for (const name of [`yt-dlp_${variants[0]}${suffix}`, `yt-dlp_${variants[1]}${suffix}`, 'yt-dlp']) {
     const file = path.join(BIN_DIR, name);
@@ -103,7 +135,13 @@ async function runYtDlp(args, target, { ms = 20 * 60_000, partial = false } = {}
 
 async function withDir(fn) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'fredbot-'));
-  try { return await fn(dir); } finally { await fs.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+  const cleanup = () => fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+  let result;
+  try { result = await fn(dir); } catch (e) { await cleanup(); throw e; }
+  // un resultado con "path" sigue en disco: quien lo envía llama a cleanup()
+  if (result.path) return { ...result, cleanup };
+  await cleanup();
+  return result;
 }
 
 /** Descarga con yt-dlp a un archivo y lo deja en un formato que WhatsApp reproduce. */
@@ -113,11 +151,12 @@ async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
   return withDir(async (dir) => {
     const format = audio
       ? 'ba[ext=m4a][abr<=128]/ba[abr<=128]/ba/b'
-      : 'bv*[vcodec^=avc1][height<=720]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=720]+ba/b[height<=720]/b';
+      // la mejor calidad que quepa como video; si es muy largo, 360p
+      : 'bv*[vcodec^=avc1][height<=720][filesize<?70M]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=480][filesize<?70M]+ba[ext=m4a]/bv*[vcodec^=avc1][height<=360]+ba[ext=m4a]/b[vcodec^=avc1][height<=720]/bv*[height<=360]+ba/b[height<=720]/b';
     const out = await runYtDlp([
       '-f', format, ...(audio ? [] : ['--merge-output-format', 'mp4']),
       ...(searching ? ['--ignore-errors', '--max-downloads', '1'] : ['--no-playlist', '--playlist-items', '1']),
-      '--max-filesize', audio ? '450M' : '95M', '--match-filters', `duration<=?${maxSeconds} & duration>=?${minSeconds}`,
+      '--max-filesize', audio ? '450M' : '1500M', '--match-filters', `duration<=?${maxSeconds} & duration>=?${minSeconds}`,
       '--no-simulate', '-j', '-o', path.join(dir, 'media.%(ext)s'),
     ], target, { partial: searching });
     const info = out.trim() ? JSON.parse(out.trim().split('\n').at(-1)) : {};
@@ -140,10 +179,13 @@ async function grab(target, { audio, maxSeconds, minSeconds = 0 }) {
       const copyAac = audioCodecs.length > 0 && audioCodecs.every((c) => /^(?:aac|mp4a)/i.test(c));
       await ffmpeg(['-i', src, ...(needsH264 ? ['-c:v', 'libx264', '-preset', 'veryfast', '-crf', '26', '-pix_fmt', 'yuv420p'] : ['-c:v', 'copy']), '-c:a', copyAac ? 'copy' : 'aac', '-movflags', '+faststart', dst]);
     }
-    if ((await fs.stat(output)).size > MAX_SEND_BYTES) {
-      throw new Error(`El archivo supera el límite de envío de WhatsApp (${Math.floor(MAX_SEND_BYTES / MB)} MB). Prueba con un audio o video más corto.`);
+    const { size } = await fs.stat(output);
+    const limit = audio ? MAX_SEND_BYTES : MAX_DOCUMENT_BYTES;
+    if (size > limit) {
+      throw new Error(`El archivo supera el límite de envío (${Math.floor(limit / MB)} MB). Prueba con un audio o video más corto.`);
     }
-    return { buffer: await fs.readFile(output), url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
+    const media = size > MAX_SEND_BYTES ? { path: output } : { buffer: await fs.readFile(output) };
+    return { ...media, url: info.webpage_url || target, title: info.title, author: info.artist || info.uploader || info.channel, duration: info.duration, thumb: info.thumbnail };
   });
 }
 
@@ -175,7 +217,7 @@ const friendly = (e) => (BLOCKED.test(e.message) ? 'YouTube bloquea las descarga
 const soundcloudAudio = (query) => grab(`scsearch6:${query}`, { audio: true, maxSeconds: MAX_AUDIO_SECONDS, minSeconds: 45 });
 
 // Si YouTube acaba de bloquear al servidor, no se vuelve a probar en cada canción.
-const YOUTUBE_RETRY_MS = 10 * 60_000;
+const YOUTUBE_RETRY_MS = 60 * 60_000;
 let youtubeBlockedUntil = 0;
 
 // Caché pequeña para no retener canciones largas en memoria.
