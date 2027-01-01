@@ -243,6 +243,9 @@ export const CATALOG = [
     ['unlockcmds', 'Desbloquear comandos para todos'],
     ['logsgroup', 'Estadísticas del grupo'],
   ]],
+  ['SUB-BOT', '🤖', [
+    ['code', 'Convierte tu número en sub-bot: #code'],
+  ]],
   ['PERFIL', '👤', [
     ['profile', 'Ver tu nivel, XP, estadísticas y estado civil'],
     ['sethbirt', 'Guardar tu cumpleaños: #sethbirt DD/MM/AA'],
@@ -275,7 +278,6 @@ export const CATALOG = [
     ['setprefix', 'Agregar prefijo extra: .setprefix !'],
     ['setbanner', 'Fijar banner del menú (URL) o quitarlo sin URL'],
     ['subbot', 'Vincular otro número como subbot: .subbot 39333…'],
-    ['code', 'Pedir código de vinculación para un subbot'],
     ['delsubbot', 'Borrar la sesión de un subbot'],
     ['principal', 'Elegir un bot principal (solo Fred, por privado)'],
     ['bots', 'Ver el bot principal'],

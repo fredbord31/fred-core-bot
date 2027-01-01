@@ -16,6 +16,7 @@ import { createPairing, PairingError } from './lib/pairing.js';
 import { learnLid, learnParticipants, normNum, resolveLids, verifiedPhone, verifiedSenderPhone } from './lib/lid.js';
 import { canChangePrimary, createPrimaryRole } from './lib/primary.js';
 import { ytDlpBin } from './lib/downloaders.js';
+import { handleCode } from './lib/code-command.js';
 import { menu2Text } from './menu2-page.js';
 import { startWeb } from './web.js';
 import { MAIN_AUTH, SUBBOTS_DIR, subbotAuth } from './paths.js';
@@ -165,7 +166,7 @@ async function handleMessage(bot, sock, m) {
     if ((g.modoadmin || g.lockcmds) && !isSuperOwner && !(await isAdminFn())) return;
   }
 
-  if ((['adminme', 'subbot', 'code', 'principal'].includes(cmd) || registry.isOwnerOnly(cmd)) && !isOwner) {
+  if ((['adminme', 'subbot', 'principal'].includes(cmd) || registry.isOwnerOnly(cmd)) && !isOwner) {
     await sock.sendMessage(jid, { text: '⛔ Solo el dueño del bot puede usar ese comando.' }, { quoted: m }); return;
   }
   if (cmd === 'menu') { await sendMenu(sock, jid, m, p, args, { userName, isSuperOwner }); return; }
@@ -212,18 +213,13 @@ async function handleMessage(bot, sock, m) {
   }
   if (cmd === 'subbot' || cmd === 'code') {
     const say = (t) => sock.sendMessage(jid, { text: t }, { quoted: m });
-    if (!isOwner) { await say('⛔ Solo el dueño del bot.'); return; }
-    if (inGroup) { await say('Pide el código por privado; no lo publiques en un grupo.'); return; }
-    const phone = normalizePhone(args.join(' '));
-    if (!phone) { await say(`Uso: *${p}subbot número* (con código de país)`); return; }
-    const sub = findBot(phone) || getSubbot(phone);
-    if (sub.removing) { await say('Espera a que termine de borrarse la sesión antes de vincularla de nuevo.'); return; }
-    if (sub.linked) { await say(`✅ +${phone} ya está vinculado (${sub === primaryRole.current() ? 'principal' : 'subbot'}).`); return; }
-    await say(`🔌 Pidiendo código para +${phone}…`);
-    try {
-      const { code } = await requestCode(sub);
-      await say(`🔑 Código para +${phone}: *${code}*\n\nEn ese teléfono: WhatsApp > Dispositivos vinculados > Vincular un dispositivo > Vincular con el número de teléfono.\nVale unos 2 minutos y medio.`);
-    } catch (e) { await say(`❌ ${e.message}`); }
+    if (cmd === 'subbot' && !isOwner) { await say('⛔ Solo el dueño del bot.'); return; }
+    const typed = args.length ? normalizePhone(args.join(' ')) : null;
+    await handleCode({
+      sender: verifiedSender, typed, isOwner, inGroup, say, prefix: p, findBot, getSubbot, requestCode,
+      sayPrivate: (t) => sock.sendMessage(inGroup ? `${verifiedSender}@s.whatsapp.net` : jid, { text: t }),
+      activeSubbots: () => [...subbots.values()].filter((b) => b.linked || b.sock).length,
+    });
     return;
   }
   if (!registry.has(cmd)) return;
