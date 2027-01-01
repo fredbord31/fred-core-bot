@@ -289,6 +289,15 @@ export const CATALOG = [
     ['curar', 'Compra una poción durante el combate'],
     ['huir', 'Abandona el combate sin recompensa'],
   ]],
+  ['NSFW +18', '🔞', [
+    ['nsfw', 'Encender o apagar los comandos +18: #nsfw on/off (solo admins)'],
+    ['hentai', '+18: imagen hentai de anime (requiere #nsfw on)'],
+    ['cum', '+18: hentai cum (requiere #nsfw on)'],
+    ['cumshot', '+18: hentai cumshot (requiere #nsfw on)'],
+    ['blowjob', '+18: hentai blowjob (requiere #nsfw on)'],
+    ['paizuri', '+18: hentai paizuri (requiere #nsfw on)'],
+    ['anal', '+18: hentai anal (requiere #nsfw on)'],
+  ]],
   ['STICKERS CON AUDIO', '🔊', [
     ['guardarudio', 'Guarda un audio respondiendo: #guardarudio nombre'],
     ['audios', 'Lista tus audios guardados; #audios borrar número elimina uno'],
