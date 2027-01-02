@@ -75,7 +75,7 @@ export async function toStickerSound(buffer, seconds = 29.5) {
 
 async function videoSoundSticker(ctx) {
   const media = await mediaOf(ctx);
-  if (!media?.msg.videoMessage) return text(ctx, 'Envía o responde a un video con *.sav* para crear un sticker con su audio.');
+  if (!media?.msg.videoMessage) return text(ctx, 'Envía o responde a un video con *.sa* para crear un sticker con su audio.');
   const sound = await toStickerSound(media.buffer, VIDEO_STICKER_SECONDS);
   if (!sound) return text(ctx, '🔇 Ese video no tiene audio.');
   await reply(ctx, { sticker: await toStickerWebp(media.buffer, true), sound });
@@ -118,6 +118,8 @@ async function stickerAudios(ctx) {
 async function soundSticker(ctx) {
   const media = await mediaOf(ctx);
   if (!media || !(media.msg.imageMessage || media.msg.videoMessage || media.msg.stickerMessage)) return text(ctx, 'Envía o responde a una foto, video o sticker con *.sa número* para crear un sticker con sonido.');
+  // "#sa" sobre un video, sin número: el sticker lleva el audio del propio video
+  if (media.msg.videoMessage && !ctx.args.length) return videoSoundSticker(ctx);
   const u = user(ctx);
   u.stickerSounds ??= [];
   if (!u.stickerSounds.length) return text(ctx, 'Primero guarda un audio: responde a uno con *.guardarudio nombre*.');
