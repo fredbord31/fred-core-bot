@@ -90,3 +90,6 @@ npm start
 - `src/lib/menu.js` — diseños del menú
 - `src/lib/downloaders.js` — motor de descargas con respaldos
 - `src/commands/` — comandos por categoría (`meta.js` = catálogo del menú)
+
+## 🎬 Cine
+`#movie nombre [idioma]` y `#serie nombre [idioma] [desde qué episodio]` envían obras de libre difusión desde Internet Archive (10 episodios por tanda). Para el resto, indican dónde verlas legalmente.
