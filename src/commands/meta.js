@@ -16,7 +16,8 @@ export const NOPREFIX = ['claim','rw','menu','menú','#menu','harem','daily','wo
 // [categoría, emoji, [[comando, explicación/ejemplo], ...]]
 export const CATALOG = [
   ['PELÍCULAS', '🎬', [
-    ['movie', 'Busca dónde ver legalmente una película: #movie Dune | español'],
+    ['movie', 'Envía películas de libre difusión o dice dónde verlas: #movie Nosferatu inglés'],
+    ['serie', 'Envía series de libre difusión o dice dónde verlas: #serie Alice Comedies'],
   ]],
   ['MÚSICA Y DESCARGAS', '🎧', [
     ['play', 'Reproduce y descarga una canción: .play Peso Pluma - Ella Baila'],
