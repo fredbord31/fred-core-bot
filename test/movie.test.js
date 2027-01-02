@@ -20,7 +20,7 @@ test('movie requiere un título y ofrece búsqueda de disponibilidad legal', asy
   const result = await runMovie(['Dune', '|', 'español']);
   assert.match(result, /Dune/);
   assert.match(result, /en español/);
-  assert.match(result, /justwatch\.com\/es\/search\?q=Dune/);
+  assert.match(result, /justwatch\.com\/es\/buscar\?q=Dune/);
   assert.doesNotMatch(result, /cuevana|sekee/i);
 });
 

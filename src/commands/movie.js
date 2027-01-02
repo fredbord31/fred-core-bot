@@ -9,6 +9,8 @@ const LANGUAGES = new Map([
   ['it', ['italiano', 'it']], ['italiano', ['italiano', 'it']],
   ['pt', ['portugués', 'br']], ['portugues', ['portugués', 'br']], ['portuguese', ['portugués', 'br']],
 ]);
+// cada país de JustWatch nombra distinto su página de búsqueda; la que no toca da 404
+const SEARCH_PATH = { es: 'buscar', us: 'search', fr: 'recherche', de: 'Suche', it: 'cerca', br: 'busca' };
 const normalize = (value) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
 const MAX_EPISODES = 10;
@@ -69,7 +71,7 @@ const command = (series) => async (ctx) => {
   if (await sendWork(ctx, title, selected?.[0], series, from)) return;
 
   const [label, country] = selected || LANGUAGES.get('es');
-  const url = `https://www.justwatch.com/${country}/search?q=${encodeURIComponent(title)}`;
+  const url = `https://www.justwatch.com/${country}/${SEARCH_PATH[country]}?q=${encodeURIComponent(title)}`;
   return text(ctx, `🎬 *${title}*\nNo tengo una copia de libre difusión${selected ? ` en ${label}` : ''}.\nMira dónde verla legalmente en JustWatch:\n${url}`);
 };
 
